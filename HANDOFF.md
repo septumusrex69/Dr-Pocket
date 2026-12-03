@@ -151,7 +151,12 @@ Show screenshots of visual changes before going live, and keep explanations plai
   the check-in) and sends web push (`web-push`, VAPID). The notification opens the check-in. Devices subscribe in
   Settings (rows in `push_subscriptions`). iPhone: only from the Home Screen app, iOS 16.4+.
 - **Reports** (rebuilt 18 Nov to the owner's reporting brief; reference PDFs were "Improved doctor/personal report"):
-  - **Picker:** About (problem or all), Daily / Weekly / Monthly / Yearly, a date (day; week ending on a day =
+  - **Rolling periods (3 Dec):** the picker is Day | 7 days | 30 days | 60 days | 90 days | Year. 7/30/60/90 are
+    the N days ending on a chosen day (default today); types `week`, `d30`, `d60`, `d90` (`SPAN_DAYS`, `isSpan()` in
+    `report.js`). They use the day-by-day chart (date labels, no per-day reading counts above 45 days), the last 7
+    days hour by hour, and the compact Record section. The calendar-month type `month` is no longer offered, but old
+    monthly reports still open.
+  - **Picker (older notes):** About (problem or all), Daily / Weekly / Monthly / Yearly, a date (day; week ending on a day =
     the 7 days up to it; calendar month; calendar year). A live box shows the period, start and end, and coverage
     ("Entries recorded on 5 of 7 days · 12 days still to come") worked out on the device before anything is sent.
   - **One report** (changed 18 Nov at the owner's request; it used to have "For my doctor" / "For me" versions):

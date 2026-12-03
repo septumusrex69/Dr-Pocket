@@ -10,7 +10,10 @@
 //   (and the period's) is the mean of its daily averages, so busy days do not dominate.
 // - Lines join readings only; they break across missing days and gaps of more than 6 hours.
 
-export const TYPES = { day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' };
+export const TYPES = { day: 'Daily', week: 'Weekly', d30: 'Last 30 days', d60: 'Last 60 days', d90: 'Last 90 days', month: 'Monthly', year: 'Yearly' };
+// Rolling spans (the N days up to a chosen day) and the older calendar month share the day-by-day layout.
+export const SPAN_DAYS = { d30: 30, d60: 60, d90: 90 };
+export const isSpan = (t) => t === 'month' || !!SPAN_DAYS[t];
 const GAP_MIN = 6 * 60;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -54,6 +57,7 @@ export function periodFor(type, anchor) {
   const [y, m] = ymd(anchor);
   let start = anchor; let end = anchor;
   if (type === 'week') start = addDays(anchor, -6);
+  else if (SPAN_DAYS[type]) start = addDays(anchor, -(SPAN_DAYS[type] - 1));
   else if (type === 'month') { start = keyOf(y, m, 1); end = keyOf(y, m, daysIn(y, m)); }
   else if (type === 'year') { start = keyOf(y, 1, 1); end = keyOf(y, 12, 31); }
   const days = [];
@@ -339,7 +343,7 @@ export function dayChart(day, events, { w = 640, h = 230, big = true } = {}) {
   return `${s}</svg>`;
 }
 
-// One mini panel per day for the weekly report (and the last 7 days of a monthly one).
+// One mini panel per day for the weekly report (and the last 7 days of a longer one).
 export function weekPanels(m, days = m.days) {
   return `<div class="wk">${days.map((d) => {
     const head = `<div class="wk-h"><b>${esc(dayWd(d.key))}</b>${d.n ? `<span>${plural(d.n, 'reading')}</span>` : ''}</div>`;
@@ -382,10 +386,10 @@ export function monthChart(m, { w = 680, h = 270 } = {}) {
   });
   // Readings per day, then a coverage row: filled = scored, ring = entries without a score, dash = no entries, pale = future.
   const yc = T + ph + 18; const yn = T + ph + 36;
-  s += `<text x="${L - 6}" y="${yc + 3.5}" text-anchor="end" font-size="9" fill="${C.axis}">n</text>`;
+  if (N <= 45) s += `<text x="${L - 6}" y="${yc + 3.5}" text-anchor="end" font-size="9" fill="${C.axis}">n</text>`;
   days.forEach((d, i) => {
     const cx = x(i);
-    if (d.n) s += `<text x="${cx.toFixed(1)}" y="${yc + 3.5}" text-anchor="middle" font-size="${N > 20 ? 8.5 : 10}" fill="${C.axis}">${d.n}</text>`;
+    if (d.n && N <= 45) s += `<text x="${cx.toFixed(1)}" y="${yc + 3.5}" text-anchor="middle" font-size="${N > 20 ? 8.5 : 10}" fill="${C.axis}">${d.n}</text>`;
     const st = d.status;
     const sz = Math.min(8, step * 0.62);
     if (st === 'scored') s += `<rect x="${(cx - sz / 2).toFixed(1)}" y="${yn - sz / 2}" width="${sz.toFixed(1)}" height="${sz.toFixed(1)}" rx="1.5" fill="${C.line}"/>`;
@@ -394,8 +398,14 @@ export function monthChart(m, { w = 680, h = 270 } = {}) {
     else s += `<rect x="${(cx - sz / 2).toFixed(1)}" y="${yn - sz / 2}" width="${sz.toFixed(1)}" height="${sz.toFixed(1)}" rx="1.5" fill="#EEF2F5"/>`;
     s += `<rect class="hit" data-day="${d.key}" x="${(L + step * i).toFixed(1)}" y="${T}" width="${step.toFixed(1)}" height="${ph + 44}" fill="transparent"><title>${esc(dayShort(d.key))}</title></rect>`;
   });
-  const lab = new Set([0, 4, 9, 14, 19, 24, N - 1]);
-  days.forEach((d, i) => { if (lab.has(i) && !(i === 24 && N - 1 - i < 3)) s += `<text x="${x(i).toFixed(1)}" y="${h - 6}" text-anchor="middle" font-size="11" fill="${C.axis}">${+d.key.slice(8)}</text>`; });
+  if (m.period.type === 'month' || m.period.type === 'year') {
+    const lab = new Set([0, 4, 9, 14, 19, 24, N - 1]);
+    days.forEach((d, i) => { if (lab.has(i) && !(i === 24 && N - 1 - i < 3)) s += `<text x="${x(i).toFixed(1)}" y="${h - 6}" text-anchor="middle" font-size="11" fill="${C.axis}">${+d.key.slice(8)}</text>`; });
+  } else {
+    // Rolling spans: about six date labels, first and last day always shown.
+    const every = Math.max(1, Math.round((N - 1) / 5));
+    days.forEach((d, i) => { if (i === N - 1 || (i % every === 0 && N - 1 - i >= every * 0.6)) s += `<text x="${x(i).toFixed(1)}" y="${h - 6}" text-anchor="${i === 0 ? 'start' : i === N - 1 ? 'end' : 'middle'}" font-size="11" fill="${C.axis}">${esc(dayShort(d.key))}</text>`; });
+  }
   return `${s}</svg>`;
 }
 
@@ -454,11 +464,11 @@ function painSection(m) {
     chart = `<div class="rd-chart">${dayChart(d, m.events)}</div>`;
     legend = `<p class="rd-legend">${sq('dot')} reading at its recorded time ${s.checkins ? `${sq('sq')} end-of-day check-in ` : ''}${d.untimed.length ? '· “No time”: readings without a recorded time, shown apart' : ''}</p>`;
     chart += `<ol class="rd-readings">${d.rows.map((r) => `<li><span class="t">${r.timed ? r.time : 'No time'}</span><span class="p">${r.pain != null ? `${r.pain}/10` : 'Not scored'}</span><span class="c">${esc(r.checkin ? 'End-of-day check-in' : cap(activityPhrase(r.e)) || (r.e.symptoms || []).join(', ') || 'Note')}${r.e.symptoms?.length && !r.checkin && activityPhrase(r.e) ? ` · ${esc(r.e.symptoms.join(', ').toLowerCase())}` : ''} ${refsOf(m, [r.ref])}</span></li>`).join('')}</ol>`;
-  } else if (t === 'month') {
+  } else if (isSpan(t)) {
     chart = `<div class="rd-chart">${monthChart(m)}</div>`;
-    if (s.daysScored < 4) chart += `<p class="rd-few">Pain was scored on only ${plural(s.daysScored, 'day')} of this month, too few to show a monthly trend.</p>`;
-    legend = `<p class="rd-legend">${sq('dot')} average recorded pain that day ${sq('bar')} lowest to highest score that day · n = readings · ${sq('cov')} scored ${sq('cov-ring')} entries, no score ${sq('cov-none')} no entries${s.future ? ` ${sq('cov-fut')} still to come` : ''}</p>`;
-    // The last 7 days of the month that have already happened, each by the hour as in the weekly report.
+    if (s.daysScored < 4) chart += `<p class="rd-few">Pain was scored on only ${plural(s.daysScored, 'day')} of this ${t === 'month' ? 'month' : 'period'}, too few to show a trend.</p>`;
+    legend = `<p class="rd-legend">${sq('dot')} average recorded pain that day ${sq('bar')} lowest to highest score that day${m.days.length <= 45 ? ' · n = readings' : ''} · ${sq('cov')} scored ${sq('cov-ring')} entries, no score ${sq('cov-none')} no entries${s.future ? ` ${sq('cov-fut')} still to come` : ''}</p>`;
+    // The last 7 days of the period that have already happened, each by the hour as in the weekly report.
     const last = m.days.filter((d) => d.status !== 'future').slice(-7);
     if (last.length) {
       const span = last.length > 1 ? `${dayShort(last[0].key)} – ${dayShort(last[last.length - 1].key)}` : dayShort(last[0].key);
@@ -481,8 +491,8 @@ function painSection(m) {
       ${rows.map((mo) => `<tr><td>${MONTHS_LONG[mo.i]}</td><td>${mo.withEntries} of ${mo.elapsed}</td><td>${mo.scored}</td><td>${mo.readings}</td><td>${mo.avg != null ? `${mo.avg}/10` : 'Not scored'}</td><td>${mo.min != null ? `${mo.min}–${mo.max}` : '–'}</td></tr>`).join('')}</tbody></table>
       <div class="rd-months screen-only">${rows.filter((mo) => mo.scored).map((mo) => `<details data-month="${mo.key}"><summary>${MONTHS_LONG[mo.i]}: daily detail</summary>${miniMonth(m, mo)}</details>`).join('')}</div>` : '';
   }
-  return `<section class="rd-sec rd-pain"><h2><span>01</span>Pain ${t === 'day' ? 'over the day' : t === 'week' ? 'across the week' : t === 'month' ? 'across the month' : 'across the year'}</h2>
-    <p class="rd-note">${note}${t === 'month' || t === 'year' ? ' Averages are “average recorded pain”: they describe the scores that were written down, not pain throughout the day.' : ''}</p>
+  return `<section class="rd-sec rd-pain"><h2><span>01</span>Pain ${t === 'day' ? 'over the day' : t === 'week' ? 'across the week' : t === 'month' ? 'across the month' : isSpan(t) ? `over the last ${m.days.length} days` : 'across the year'}</h2>
+    <p class="rd-note">${note}${isSpan(t) || t === 'year' ? ' Averages are “average recorded pain”: they describe the scores that were written down, not pain throughout the day.' : ''}</p>
     ${chart}${legend}${evHtml}${last7}${detail}</section>`;
 }
 
@@ -568,7 +578,7 @@ export function reportHTML(m, narrative, { audience = 'doctor', review = {}, log
     emptyRun.length = 0;
   };
   for (const d of m.days) {
-    if (!d.rows.length) { if (!d.future && (p.type === 'week' || p.type === 'month')) emptyRun.push(d.key); continue; }
+    if (!d.rows.length) { if (!d.future && (p.type === 'week' || isSpan(p.type))) emptyRun.push(d.key); continue; }
     flush();
     for (const r of d.rows) {
       const e = r.e; const resp = [];
@@ -596,7 +606,7 @@ export function reportHTML(m, narrative, { audience = 'doctor', review = {}, log
   const rowsOut = (list, id = true) => list.map((x) => (typeof x === 'function' ? x(id) : x)).join('');
   const missingNote = '“Not recorded” and “Not scored” mark missing information, not zero pain.';
   let sec6;
-  if ((p.type === 'month' || p.type === 'year') && m.rows.length) {
+  if ((isSpan(p.type) || p.type === 'year') && m.rows.length) {
     // Monthly and yearly: a day-by-day digest and only the key entries in full, so the printout stays short.
     // The full list stays on screen (folded) so every E-number can still be found.
     const key = new Set([...m.events.flatMap((e) => e.refs), ...(n.attention || []).flatMap((it) => it.refs || []), ...cors.filter((c) => c.target?.type === 'entry').map((c) => c.target.ref)]);
@@ -618,7 +628,7 @@ export function reportHTML(m, narrative, { audience = 'doctor', review = {}, log
       const ids = d.rows.length > 1 ? `${d.rows[0].ref}–${d.rows[d.rows.length - 1].ref}` : d.rows[0].ref;
       return `<tr data-day="${d.key}"><td><b>${esc(dayWd(d.key))}</b><span class="rid">${ids}</span></td><td>${plural(d.rows.length, 'entry', 'entries')}${d.rows.length !== sc.length ? `<br><small>${sc.length} scored</small>` : ''}</td><td class="pn">${sc.length ? `${d.min === d.max ? d.min : `${d.min}–${d.max}`}<small>avg ${d.avg}</small>` : '<span class="nr">–</span>'}</td><td>${top ? esc(top) : '<span class="nr">Not recorded</span>'}</td><td>${moments}</td></tr>`;
     };
-    const digest = p.type === 'month' ? `<div class="rd-sub-h">Day by day</div>
+    const digest = isSpan(p.type) ? `<div class="rd-sub-h">Day by day</div>
       <p class="rd-note">One row per day with entries. Pain is the lowest–highest recorded score and the day’s average; “Highest, then lowest” shows the day’s highest reading and the lowest one after it, with the start of the patient’s note. ${missingNote}</p>
       <table class="rd-table rd-days"><thead><tr><th>Day and entries</th><th>Entries</th><th>Pain /10</th><th>Recorded with</th><th>Highest, then lowest</th></tr></thead><tbody>${m.days.filter((d) => d.rows.length).map(digestRow).join('')}</tbody></table>` : '';
     sec6 = `<section class="rd-sec rd-src compact"><h2><span>${sec5 ? '06' : '05'}</span>Record</h2>

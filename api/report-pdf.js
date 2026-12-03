@@ -17,7 +17,7 @@ export function pdfFor(c, audience = 'doctor') {
   const body = reportHTML(m, c.narrative, { audience, review: c.review || {}, logo: LOGO_DATA_URI, generatedAt: c.generated_at, pdf: true });
   const html = pageHTML(body, { fontCss: FONT_CSS, title: `Dr Pocket ${TYPES[m.period.type].toLowerCase()} report` });
   const footer = `${TYPES[m.period.type].toUpperCase()} REPORT  ·  ${m.label}`;
-  const name = `Dr-Pocket-${TYPES[m.period.type]}-report-${m.period.start}${m.period.end !== m.period.start ? `-to-${m.period.end}` : ''}.pdf`;
+  const name = `Dr-Pocket-${TYPES[m.period.type].replace(/ /g, '-')}-report-${m.period.start}${m.period.end !== m.period.start ? `-to-${m.period.end}` : ''}.pdf`;
   return { name, render: () => htmlToPdf(html, { footer }) };
 }
 

@@ -1099,7 +1099,9 @@ async function renderTimeline() {
 
 /* ---------- doctor summary ---------- */
 /* ---------- reports (v2): daily, weekly, monthly, yearly; one report, two versions ---------- */
-const RTYPES = [['day', 'Daily'], ['week', 'Weekly'], ['month', 'Monthly'], ['year', 'Yearly']];
+// Rolling periods: the 7 / 30 / 60 / 90 days up to a chosen day (default today). Old calendar-month reports still open.
+const RTYPES = [['day', 'Day'], ['week', '7 days'], ['d30', '30 days'], ['d60', '60 days'], ['d90', '90 days'], ['year', 'Year']];
+const ROLLING = { week: 7, d30: 30, d60: 60, d90: 90 };
 const localTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 let reportCss = false;
 function ensureReportCss() {
@@ -1115,7 +1117,7 @@ async function renderReports() {
   const tz = localTz();
   const today = zoned(Date.now(), tz).key;
   const firstYear = all.length ? +zoned(all[all.length - 1].at, tz).key.slice(0, 4) : +today.slice(0, 4);
-  let type = RTYPES.some(([k]) => k === ps.get('type')) ? ps.get('type') : 'week';
+  let type = RTYPES.some(([k]) => k === ps.get('type')) ? ps.get('type') : 'd30';
   let anchor = today;
   shell({
     tab: 'reports',
@@ -1124,7 +1126,7 @@ async function renderReports() {
       <form id="f" class="stack">
         <div class="card stack">
           <label class="field">About<select name="problem">${list.map((p) => `<option value="${p.id}" ${p.id === chosen ? 'selected' : ''}>${esc(p.title)}</option>`).join('')}<option value="" ${!chosen ? 'selected' : ''}>All problems</option></select></label>
-          <div class="field">Report<div class="seg" role="radiogroup" id="rtype">${RTYPES.map(([k, l]) => `<button type="button" role="radio" data-k="${k}" aria-checked="${k === type}">${l}</button>`).join('')}</div></div>
+          <div class="field">Report<div class="seg seg-wrap" role="radiogroup" id="rtype">${RTYPES.map(([k, l]) => `<button type="button" role="radio" data-k="${k}" aria-checked="${k === type}">${l}</button>`).join('')}</div></div>
           <div id="anchor"></div>
           <div class="period-box" id="pbox" aria-live="polite"></div>
           <label class="field">Anything it should look at? <span class="hint">optional</span><input name="reason" maxlength="300" placeholder="e.g. Is driving making it worse?"></label>
@@ -1136,19 +1138,17 @@ async function renderReports() {
         <button class="btn primary big">${icon('sparkle')} Create report</button>
         <p class="small muted center">${madeBefore.length ? `Your recent reports cost about ${money(madeBefore.reduce((a, x) => a + Number(x.cost_usd), 0) / madeBefore.length, true)} each in Claude credit.` : 'Each report uses a little Claude credit.'} <a href="#/usage">See usage</a></p>
       </form>
-      ${past.length ? `<div class="sec-h"><h2>Earlier reports</h2></div><ul class="cards">${past.map((r) => `<li><a class="card prob" href="#/r/${r.id}"><div class="prob-h"><div><span class="eyebrow">${r.kind === 'feedback' ? 'Feedback (old style)' : /· (Daily|Weekly|Monthly|Yearly) ·/.test(r.range_label) ? 'Report' : 'Doctor summary (old style)'}</span><b>${esc(r.range_label)}</b><span class="muted small">Created ${esc(fmtDate(r.created_at))}</span></div>${icon('chevron')}</div>${r.headline ? `<span class="small">${esc(r.headline)}</span>` : ''}</a></li>`).join('')}</ul>` : ''}`,
+      ${past.length ? `<div class="sec-h"><h2>Earlier reports</h2></div><ul class="cards">${past.map((r) => `<li><a class="card prob" href="#/r/${r.id}"><div class="prob-h"><div><span class="eyebrow">${r.kind === 'feedback' ? 'Feedback (old style)' : /· (Daily|Weekly|Monthly|Yearly|Last \d+ days) ·/.test(r.range_label) ? 'Report' : 'Doctor summary (old style)'}</span><b>${esc(r.range_label)}</b><span class="muted small">Created ${esc(fmtDate(r.created_at))}</span></div>${icon('chevron')}</div>${r.headline ? `<span class="small">${esc(r.headline)}</span>` : ''}</a></li>`).join('')}</ul>` : ''}`,
   });
   const f = $('#f');
   const paintAnchor = () => {
     const host = $('#anchor');
     if (type === 'day') host.innerHTML = `<label class="field">Day<input type="date" class="dt" name="a" max="${today}" value="${anchor}"></label>`;
-    else if (type === 'week') host.innerHTML = `<label class="field">Week ending on<input type="date" class="dt" name="a" max="${today}" value="${anchor}"></label>`;
-    else if (type === 'month') host.innerHTML = `<label class="field">Month<input type="month" class="dt" name="a" max="${today.slice(0, 7)}" value="${anchor.slice(0, 7)}"></label>`;
+    else if (ROLLING[type]) host.innerHTML = `<label class="field">The ${ROLLING[type]} days ending on<input type="date" class="dt" name="a" max="${today}" value="${anchor}"></label>`;
     else { const ys = []; for (let y = +today.slice(0, 4); y >= Math.min(firstYear, +today.slice(0, 4)); y--) ys.push(y); host.innerHTML = `<label class="field">Year<select name="a">${ys.map((y) => `<option ${String(y) === anchor.slice(0, 4) ? 'selected' : ''}>${y}</option>`).join('')}</select></label>`; }
     host.querySelector('[name=a]').onchange = (ev) => {
       const v = ev.target.value; if (!v) return;
-      anchor = type === 'month' ? `${v}-${v === today.slice(0, 7) ? today.slice(8) : '01'}` : type === 'year' ? (v === today.slice(0, 4) ? today : `${v}-12-31`) : v;
-      if (type === 'month' && v !== today.slice(0, 7)) anchor = `${v}-01`;
+      anchor = type === 'year' ? (v === today.slice(0, 4) ? today : `${v}-12-31`) : v;
       paintBox();
     };
   };
@@ -1160,7 +1160,7 @@ async function renderReports() {
     $('#pbox').innerHTML = `<b>${esc(m.label)}</b><span>${per.type === 'day' ? esc(dayWd(per.start)) : `${esc(dayWd(per.start))} ${per.start.slice(0, 4)} – ${esc(dayWd(per.end))} ${per.end.slice(0, 4)}`}</span><span class="${m.stats.entries ? '' : 'warn'}">${esc(coverageLine(m))}${m.stats.readings ? ` · ${n(m.stats.readings, 'pain reading')}` : ''}</span>`;
     f.querySelector('.primary').disabled = !m.stats.entries;
   };
-  $$('#rtype button').forEach((b) => { b.onclick = () => { type = b.dataset.k; $$('#rtype button').forEach((x) => x.setAttribute('aria-checked', String(x === b))); if (type === 'month' || type === 'year') anchor = today; paintAnchor(); paintBox(); }; });
+  $$('#rtype button').forEach((b) => { b.onclick = () => { type = b.dataset.k; $$('#rtype button').forEach((x) => x.setAttribute('aria-checked', String(x === b))); if (type === 'year' || anchor > today) anchor = today; paintAnchor(); paintBox(); }; });
   f.problem.onchange = paintBox;
   paintAnchor(); paintBox();
   f.onsubmit = async (ev) => {

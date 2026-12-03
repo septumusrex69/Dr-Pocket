@@ -138,6 +138,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--focus);outline-o
 .seg{display:flex;background:var(--surface-2);border:var(--border) solid var(--line);border-radius:12px;padding:3px;gap:3px}
 .seg>*{flex:1;text-align:center;font:600 .85em var(--f);padding:9px 6px;border-radius:9px;border:0;background:transparent;color:var(--muted);cursor:pointer;text-decoration:none}
 .seg>[aria-selected="true"],.seg>[aria-checked="true"]{background:var(--surface);color:var(--accent);box-shadow:var(--shadow)}
+.seg-wrap{flex-wrap:wrap}.seg-wrap>*{flex:1 1 calc(33.33% - 3px)}
+@media (min-width:560px){.seg-wrap>*{flex:1 1 0}}
 :root[data-appearance="contrast"] .seg>[aria-selected="true"],:root[data-appearance="contrast"] .seg>[aria-checked="true"]{background:var(--accent);color:#fff}
 .status{display:inline-flex;align-items:center;gap:6px;font-size:.75em;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--low-soft);color:var(--low);white-space:nowrap}
 .status::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
