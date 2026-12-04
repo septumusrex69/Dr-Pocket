@@ -43,7 +43,9 @@ Where the project stands, how it fits together, and what comes next. README.md c
    too, the owner must create an Admin API key in the Claude Console (Settings → Admin keys; organisation admins
    only) and add it in Vercel as `ANTHROPIC_ADMIN_KEY`. Until then the credit estimate subtracts Dr Pocket's spend
    only and says so. The owner also types the balance from the Anthropic billing page once.
-6. **Reports:** 25 Nov: a November monthly PDF (draft, not saved in the app) was made for the owner from their
+6. **Reports:** 4 Dec: a Last 30 days report (5 Nov – 4 Dec, 96 entries) was saved in the app as a Draft
+   (`reports` id `5d3affea-…`), source read from the database by SQL, narrative written in-session to the app's
+   rules and checked with the same `clean()`; the owner reviews and confirms it in the app. 25 Nov: a November monthly PDF (draft, not saved in the app) was made for the owner from their
    journal in the sandbox, with the narrative written in-session to the same rules and schema. Claude has written a real report (weekly, 13–19 Nov, 19 Nov) and the wording stayed inside the
    rules. Vercel Chromium PDF works (`GET /api/report-pdf?check=1`). The owner has not yet made, reviewed and
    downloaded a report from the app itself on the phone.
