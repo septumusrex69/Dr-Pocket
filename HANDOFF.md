@@ -55,7 +55,9 @@ Where the project stands, how it fits together, and what comes next. README.md c
 8. **Logo options (20 Nov):** seven directions shown (A current, B pocket, C D-plus monogram, D pulse cross, E flat
    cross, F talk bubble, G word mark); the owner has not chosen. Suggested B, or E to keep the current look.
 9. **Journal edits made by Claude on request:** 20 Nov the merged 08:52/09:03 notes were split; 23 Nov a date-only
-   driving note was added and extended with the owner's collarbone/neck-stretch notes (24 Nov). Keep the owner's
+   driving note was added and extended with the owner's collarbone/neck-stretch notes (24 Nov). 4 Dec: four entries
+   added for that night and morning (02:00 woke from pain 3; 06:00 "1.5 to 2" stored as 2, pain is a whole number;
+   07:00 after exercises 0; 08:54 still 0). Keep the owner's
    wording when doing this; the edit history keeps earlier versions.
 
 ## My health (`/health/`)
