@@ -63,8 +63,8 @@ Where the project stands, how it fits together, and what comes next. README.md c
    07:00 after exercises 0; 08:54 still 0). 10 Dec: four more (9 Dec date-only: 3 km walk, pain 0; 9 Dec
    date-only: carried 5 kg water 40 m and the washing; 10 Dec 08:00 pain 2; 13:02 overview of the pain-free days since
    6 Dec, walking with the shoulder-blade muscle, and possible causes in `triggers`). 12 Dec: 14:00 exercise, pain 0; 16:08 after 30 min sitting at a coffee
-   shop on the phone, pain 1 and stiffness ("stiff for 2 or 3 days"). The owner's 11 Dec request (sharp pings during a
-   new physio exercise, good night's sleep on the back) was interrupted and not added. Keep the owner's
+   shop on the phone, pain 1 and stiffness ("stiff for 2 or 3 days"). The owner's interrupted 11 Dec note (sharp pings
+   during a new physio exercise, good night's sleep on the back) was added on 12 Dec at 11 Dec 07:45, when it was sent. Keep the owner's
    wording when doing this; the edit history keeps earlier versions.
 
 ## My health (`/health/`)
