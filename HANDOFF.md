@@ -16,7 +16,8 @@ Where the project stands, how it fits together, and what comes next. README.md c
 - **Vercel environment variables (all sensitive):** `ANTHROPIC_API_KEY`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`
   (also guards usage logging). Optional, set by the owner: `ANTHROPIC_ADMIN_KEY` (credit view for all software).
   The same `CRON_SECRET` is stored in the database table `private.app_secrets` (name `cron`).
-- **Live on main (as of 24 Nov):** `834aa1e`, offline mode (first version), one report + For you card, petrol app
+- **Live on main (12 Dec):** `6cb9475`, Clean time (substances, counter, uses and cravings, reasons to stop, report) and `.claude/settings.json` allowing Supabase SQL without prompts.
+- **Earlier, live on main (as of 24 Nov):** `834aa1e`, offline mode (first version), one report + For you card, petrol app
   icon, Claude usage and credit, routines, the report-format fix.
 - **Waiting on the work branch (`cbe9ff4`), not live until the owner says "push to main":** the 22 Nov offline fix
   for a dead-but-connected signal (time limits, instant start, self-hosted font, never a blank page). The owner hit
