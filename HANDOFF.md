@@ -167,6 +167,10 @@ Show screenshots of visual changes before going live, and keep explanations plai
   0800 12 13 14, Lifeline 0861 322 322, 112) is on these screens. Tables `substances` and `substance_logs`
   (migration `0007_clean_time.sql`, applied 12 Dec, RLS own rows). Read offline from the saved copy; logging needs
   signal (not in the outbox yet). Wording is kind on purpose: logging a use says starting again is part of it.
+  **Reasons to stop** (added 12 Dec, migration `0008_clean_time_reasons.sql`, column `substances.reasons`): ticked
+  from a list (My health, Healing my shoulder, A clear head, Better sleep, My mood, Family, Save money, Fitness, Work,
+  Feel in control, + Other) plus "In your own words" (`why`). Shown under the counter, at the top of the I used /
+  craving screens, and in the clean time report.
 - **End-of-day check-in** (`#/checkin`): "your day so far" summary (on the device), day rating 1–5, overall pain,
   sleep hours and quality, energy, mood, a line of words. Saved as a `kind='day'` entry (General, no problem).
 - **Evening reminder:** 21:00 South African time. Vercel cron `0 19 * * *` → `api/evening.js` calls the database

@@ -530,3 +530,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--focus);outline-o
 .clean-rep .u-table td:nth-child(n+2),.clean-rep .u-table th:nth-child(n+2){text-align:left;white-space:normal}
 .clean-rep .u-table td:nth-child(2){white-space:nowrap}
 .clean-rep .u-table td:last-child{overflow-wrap:anywhere;width:45%}
+.why-box{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);width:100%}
+.why-card{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.why-chips{justify-content:center}
+.why-card .why-chips{justify-content:flex-start}
+.why-chips .small-chip{background:var(--accent-soft);color:var(--accent);padding:4px 10px;border-radius:999px;font-weight:600}

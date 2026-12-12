@@ -1097,6 +1097,7 @@ async function renderRoutine(id) {
 /* ---------- clean time: substances, each use or craving, the counter and a report ---------- */
 const SUB_PRESETS = [['Alcohol', 'alcohol', 'drinks'], ['Vape', 'vape', 'sessions'], ['Cigarettes', 'cigarettes', 'cigarettes'], ['Cannabis', 'cannabis', 'times']];
 const GOALS = { stop: 'Stop completely', cut_down: 'Cut down', track: 'Just keep track' };
+const STOP_REASONS = ['My health', 'Healing my shoulder', 'A clear head', 'Better sleep', 'My mood', 'Family', 'Save money', 'Fitness', 'Work', 'Feel in control'];
 const SUB_REASONS = ['Stress', 'Pain', 'Low mood', 'Bored', 'With friends', 'Alone', 'Could not sleep', 'Celebrating', 'After a drink', 'Habit / routine'];
 const HELP = `<div class="card help-card"><b>Need to talk to someone?</b><span class="small muted">Free and confidential, any time of day.</span>
   <a class="link" href="tel:0800567567">SADAG Suicide Crisis Line · 0800 567 567</a>
@@ -1151,6 +1152,12 @@ function logsByDay(logs, s) {
   const days = {}; logs.forEach((l) => { (days[dayKey(l.at)] ||= []).push(l); });
   return Object.entries(days).map(([k, ls]) => `<li class="log-day"><div class="tl-day-l">${esc(dayLabel(ls[0].at))}</div><ol class="cards plain-rows">${ls.map((l) => logRow(l, s)).join('')}</ol></li>`).join('');
 }
+function whyBlock(s, card = false) {
+  const rs = s.reasons || [];
+  if (!rs.length && !s.why) return '';
+  const inner = `<span class="lbl">Why you want to stop</span>${rs.length ? `<div class="chips why-chips">${rs.map((r) => `<span class="small-chip">${esc(r)}</span>`).join('')}</div>` : ''}${s.why ? `<p class="small why">“${esc(s.why)}”</p>` : ''}`;
+  return card ? `<div class="card why-card">${inner}</div>` : `<div class="why-box">${inner}</div>`;
+}
 function startTick(fn) { clearInterval(tick); tick = setInterval(() => { if (!document.hidden) fn(); }, 30000); }
 let tick = null;
 
@@ -1201,13 +1208,15 @@ async function renderSubForm(id) {
           <label class="field">${s ? 'Counter starts from' : 'When did you last use it?'} <span class="hint">${s ? 'only change this to correct it' : 'roughly is fine; your clean time counts from here'}</span>
             <input type="datetime-local" name="since" max="${localInput()}" value="${localInput(s?.clean_since || new Date())}"></label>
         </div>
-        <label class="field">Why it matters to you <span class="hint">optional, only you see it</span><textarea name="why" rows="3" maxlength="2000">${esc(s?.why || '')}</textarea></label>
+        <div class="card stack"><div id="stop"></div>
+        <label class="field">In your own words <span class="hint">optional, only you see it</span><textarea name="why" rows="3" maxlength="2000" placeholder="e.g. I want to be there for my family">${esc(s?.why || '')}</textarea></label></div>
         <p class="err" role="alert"></p>
         ${s ? `<button type="button" class="btn danger wide" id="arch">${icon('trash')} Stop tracking this</button><p class="small muted center">Its history is kept but no longer shown.</p>` : ''}
       </form>`,
     foot: `<div class="sticky-cta"><button class="btn primary big" id="save" form="f">${icon('check')} Save</button></div>`,
   });
   const f = $('#f');
+  const stop = chipsPicker($('#stop'), { options: STOP_REASONS, selected: s?.reasons || [], label: 'Why do you want to stop?' });
   $$('#pre [data-k]').forEach((b) => { b.onclick = () => {
     const pr = SUB_PRESETS.find((x) => x[1] === b.dataset.k); kind = pr[1];
     $$('#pre [data-k]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
@@ -1220,7 +1229,7 @@ async function renderSubForm(id) {
     ev.preventDefault();
     const name = f.name.value.trim();
     const preset = SUB_PRESETS.find((x) => x[0].toLowerCase() === name.toLowerCase());
-    const row = { name, kind: preset ? preset[1] : kind, goal, unit: f.unit.value.trim(), clean_since: new Date(f.since.value || Date.now()).toISOString(), why: f.why.value.trim() };
+    const row = { name, kind: preset ? preset[1] : kind, goal, unit: f.unit.value.trim(), clean_since: new Date(f.since.value || Date.now()).toISOString(), why: f.why.value.trim(), reasons: stop() };
     const btn = $('#save'); busy(btn, true);
     try { const saved = s ? await substances.update(s.id, row) : await substances.create(row); toast('Saved'); go(`#/sub/${saved.id}`); } catch (err) { busy(btn, false); $('.err').textContent = errMsg(err); }
   };
@@ -1237,7 +1246,7 @@ async function renderSub(id) {
         <span class="eyebrow">${esc(s.name)} · ${esc(GOALS[s.goal])}</span>
         <b class="sub-count big" data-since="${st.last}">${esc(cleanSpan(st.current))}</b>
         <span class="muted">${s.goal === 'track' ? 'since you last used' : 'clean'}, since ${esc(fmtWhen({ at: st.last }))}</span>
-        ${s.why ? `<p class="small why">“${esc(s.why)}”</p>` : ''}
+        ${whyBlock(s)}
       </div>
       <div class="row-btns two-btns"><a class="btn" href="#/sub/${s.id}/log?t=craving">${icon('pulse')} I had a craving</a><a class="btn" href="#/sub/${s.id}/log?t=use">${icon('plus')} I used</a></div>
       <div class="stats">
@@ -1264,6 +1273,7 @@ async function renderSubLog(id) {
     back: `#/sub/${s.id}`, tab: 'home',
     body: `<h1 class="h1">${use ? `I used: ${esc(s.name)}` : `Craving: ${esc(s.name)}`}</h1>
       <p class="muted">${use ? 'Thank you for being honest. Logging it is part of it; your counter starts again, and your longest stretch stays.' : 'Getting through a craving counts. Write down what was going on, so you can spot the pattern.'}</p>
+      ${whyBlock(s, true)}
       <form id="f" class="stack">
         <div class="card stack" id="when"></div>
         <div class="card stack">
@@ -1309,7 +1319,7 @@ async function renderCleanReport() {
   const text = [`Dr Pocket · Clean time · the last ${days} days (${fmtDate(from)} to ${fmtDate(now)})`];
   const secs = list.map((s) => {
     const st = subStats(s, all, now); const p = inDays(st.logs, days, now);
-    text.push('', `${s.name} (${GOALS[s.goal]})`, `Clean time now: ${cleanSpan(st.current)} (since ${fmtWhen({ at: st.last })})`, `Longest stretch: ${cleanSpan(st.longest)}`,
+    text.push('', `${s.name} (${GOALS[s.goal]})`, ...((s.reasons || []).length ? [`Reasons to stop: ${s.reasons.join(', ')}`] : []), `Clean time now: ${cleanSpan(st.current)} (since ${fmtWhen({ at: st.last })})`, `Longest stretch: ${cleanSpan(st.longest)}`,
       `Used on ${p.usedDays.size} of ${days} days, ${n(p.uses.length, 'time')}${p.hasAmount ? `, ${unitOf(s, p.amount)} in total` : ''}`, `Cravings got through: ${p.cravings.length}`,
       ...(p.reasons.length ? [`Most often: ${p.reasons.slice(0, 4).map(([r, k]) => `${r} (${k})`).join(', ')}`] : []),
       ...p.uses.slice().reverse().map((l) => `- ${fmtWhen(l)}: used${l.amount != null ? ` ${unitOf(s, Number(l.amount))}` : ''}${l.note ? `. ${l.note}` : ''}`));
@@ -1319,6 +1329,7 @@ async function renderCleanReport() {
         <div class="stat"><span><b>${esc(cleanShort(st.longest))}</b><small>longest stretch</small></span></div>
         <div class="stat"><span><b>${p.usedDays.size}/${days}</b><small>days used</small></span></div>
       </div>
+      ${(s.reasons || []).length ? `<p class="small"><b>Reasons to stop:</b> ${esc(s.reasons.join(', '))}</p>` : ''}
       ${dayStrip(st.logs, days, now)}
       <p class="small">${n(p.uses.length, 'use')} logged${p.hasAmount ? ` (${esc(unitOf(s, p.amount))} in total)` : ''} · ${n(p.cravings.length, 'craving')} got through without using.${p.reasons.length ? ` Most often: ${esc(p.reasons.slice(0, 4).map(([r, k]) => `${r} (${k})`).join(', '))}.` : ''}</p>
       ${p.uses.length ? `<table class="u-table"><thead><tr><th>When</th><th>How much</th><th>Notes</th></tr></thead><tbody>${p.uses.slice().reverse().map((l) => `<tr><td>${esc(whenShort(l))}</td><td>${l.amount != null ? esc(unitOf(s, Number(l.amount))) : '—'}</td><td>${esc([...(l.reasons || []), l.note].filter(Boolean).join('. '))}</td></tr>`).join('')}</tbody></table>` : '<p class="small muted">No use logged in this period.</p>'}
