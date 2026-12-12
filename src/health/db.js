@@ -72,7 +72,7 @@ export const outbox = {
 // While there is signal, keep a full copy of the journal on the phone for the next time there is none.
 export async function warmOffline() {
   if (net.down()) return;
-  await Promise.allSettled([entries.list({ limit: 3000 }), problems.list(), routines.list()]);
+  await Promise.allSettled([entries.list({ limit: 3000 }), problems.list(), routines.list(), substances.list(), substances.logs()]);
 }
 let syncing = null;
 export function sync() {
@@ -262,6 +262,23 @@ export const routines = {
   create: async (r) => must(await sb.from('routines').insert(r).select().single()),
   update: async (id, r) => must(await sb.from('routines').update({ ...r, updated_at: new Date().toISOString() }).eq('id', id).select().single()),
   archive: async (id) => must(await sb.from('routines').update({ archived: true, updated_at: new Date().toISOString() }).eq('id', id)),
+};
+
+/* ---------- clean time: substances (alcohol, a vape…) and each use or craving ---------- */
+const cached = async (key, fn) => {
+  try { if (net.down()) throw new TypeError('Failed to fetch (offline)'); const rows = must(await fn()); idb.snapPut(key, rows).catch(() => {}); return rows; } catch (err) {
+    if (!isNetErr(err)) throw err;
+    const rows = (await idb.snapGet(key).catch(() => null))?.v; if (!rows) throw err; return rows;
+  }
+};
+export const substances = {
+  list: () => cached('substances', () => sb.from('substances').select('*').eq('archived', false).order('created_at')),
+  logs: () => cached('substance_logs', () => sb.from('substance_logs').select('*').order('at', { ascending: false }).limit(5000)),
+  create: async (r) => must(await sb.from('substances').insert(r).select().single()),
+  update: async (id, r) => must(await sb.from('substances').update({ ...r, updated_at: new Date().toISOString() }).eq('id', id).select().single()),
+  archive: async (id) => must(await sb.from('substances').update({ archived: true, updated_at: new Date().toISOString() }).eq('id', id)),
+  log: async (r) => must(await sb.from('substance_logs').insert(r).select().single()),
+  unlog: async (id) => must(await sb.from('substance_logs').delete().eq('id', id)),
 };
 
 /* ---------- Claude usage and credit ---------- */

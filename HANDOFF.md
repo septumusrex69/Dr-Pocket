@@ -155,6 +155,18 @@ Show screenshots of visual changes before going live, and keep explanations plai
   name with no list ("Jannie exercises", "Biokinetics exercises"). Reorder, remove, notes. Removing a routine
   archives it; logged sessions stay. A logged routine is an ordinary `kind='exercise'` entry with
   `exercise = { name, routine_id, items: [{ name, detail, done }], minutes }`, so reports and the timeline read it.
+- **Clean time** (`#/clean`, added 12 Dec at the owner's request): substances the person wants to stop, cut down
+  or keep track of (presets Alcohol, Vape, Cigarettes, Cannabis, or any name; unit such as drinks / sessions; goal
+  Stop completely / Cut down / Just keep track; "when did you last use it" sets `clean_since`). The counter runs from
+  the latest use (or `clean_since`) and ticks every 30 s; longest stretch, days used of the last 30, cravings got
+  through, a 30-day strip (clean / craving got through / used). Log **I used** (when, how much, what was going on,
+  notes) or **I had a craving** (strength 0–10, reasons, notes) at `#/sub/<id>/log?t=use|craving`; history per day
+  with delete; edit or stop tracking at `#/sub/<id>/edit`. **Clean time report** (`#/clean/report?d=7|30|60|90`):
+  worked out on the phone, Save as PDF (print) or Share as text; not part of the Claude-written report. Home shows
+  a Clean time card with each counter. A "Need to talk to someone?" card (SADAG 0800 567 567, SADAG substance line
+  0800 12 13 14, Lifeline 0861 322 322, 112) is on these screens. Tables `substances` and `substance_logs`
+  (migration `0007_clean_time.sql`, applied 12 Dec, RLS own rows). Read offline from the saved copy; logging needs
+  signal (not in the outbox yet). Wording is kind on purpose: logging a use says starting again is part of it.
 - **End-of-day check-in** (`#/checkin`): "your day so far" summary (on the device), day rating 1–5, overall pain,
   sleep hours and quality, energy, mood, a line of words. Saved as a `kind='day'` entry (General, no problem).
 - **Evening reminder:** 21:00 South African time. Vercel cron `0 19 * * *` → `api/evening.js` calls the database

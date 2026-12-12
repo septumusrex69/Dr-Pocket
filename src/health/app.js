@@ -4,7 +4,7 @@
 // worked out on the device from what was recorded; the doctor summary is written by Claude only when
 // the person asks for it and agrees to send the entries.
 import './health.css';
-import { sb, auth, problems, entries, files, reports, routines, usage, outbox, sync, warmOffline, net } from './db.js';
+import { sb, auth, problems, entries, files, reports, routines, substances, usage, outbox, sync, warmOffline, net } from './db.js';
 import { dictation } from './dictate.js';
 import { icon, mark, lockup } from './icons.js';
 import { MODES, currentMode, applyMode } from './appearance.js';
@@ -67,7 +67,7 @@ const errMsg = (e) => {
 const NAV = [['home', '#/', 'Home', 'home'], ['problems', '#/problems', 'Problems', 'folder'], ['add', '#/add', 'Add Note', 'plus'], ['timeline', '#/timeline', 'Timeline', 'list'], ['reports', '#/reports', 'Reports', 'report']];
 
 function shell({ back = null, tab = null, body, foot = '' }) {
-  stopDictation.forEach((s) => s.stop()); stopDictation = [];
+  stopDictation.forEach((s) => s.stop()); stopDictation = []; clearInterval(tick);
   app.innerHTML = `
     <header class="top">
       <div class="top-l">${back ? `<a class="icon-btn" href="${back}" aria-label="Back">${icon('back')}</a>` : ''}</div>
@@ -96,7 +96,7 @@ function paintNet() {
     ? `${icon('info')}<span><b>No signal.</b> Keep going: everything you save stays on this phone${waiting ? ` (${n(waiting, 'change')} waiting)` : ''} and uploads when you have signal.</span>`
     : `${icon('clock')}<span>Uploading ${n(waiting, 'change')} saved without signal…</span>`;
 }
-const FORM_ROUTES = /^#\/(add|exercise|checkin|routine|problem|password)/;
+const FORM_ROUTES = /^#\/(add|exercise|checkin|routine|problem|password|sub\/)/;
 async function trySync() {
   const done = await sync().catch(() => 0);
   warmOffline().catch(() => {});
@@ -571,6 +571,7 @@ async function renderHome() {
         <a class="qa" href="#/exercise">${icon('dumbbell')}<span><b>Log exercise</b><small>A routine or one exercise</small></span></a>
       </div>
       <div id="eod"></div>
+      <div id="clean"></div>
       <div class="sec-h"><h2>Active problems</h2><a class="link" href="#/problems">See all</a></div>
       <ul class="cards" id="probs"><li class="empty">Loading…</li></ul>
       <div class="sec-h"><h2>Recent entries</h2><a class="link" href="#/timeline">Timeline</a></div>
@@ -593,6 +594,13 @@ async function renderHome() {
     if (eod) eod.innerHTML = done
       ? `<a class="card link-card eod done" href="#/e/${done.id}">${icon('moon')}<span><b>Today’s check-in: ${esc(RATING[done.checkin?.rating] || 'done')}</b><small>${esc(summaryOf(done) || 'Tap to see or change it')}</small></span>${icon('chevron')}</a>`
       : `<a class="card link-card eod ${h >= 17 ? 'due' : ''}" href="#/checkin">${icon('moon')}<span><b>End-of-day check-in</b><small>${h >= 17 ? 'One minute: how was your day overall?' : 'Do it this evening; a reminder comes at 21:00 if it is switched on.'}</small></span>${icon('chevron')}</a>`;
+    substances.list().then(async (subs) => {
+      const host = $('#clean'); if (!host) return;
+      if (!subs.length) { host.innerHTML = `<a class="card link-card" href="#/clean">${icon('clock')}<span><b>Clean time</b><small>Count your days free of alcohol, a vape or anything else</small></span>${icon('chevron')}</a>`; return; }
+      const logs = await substances.logs();
+      host.innerHTML = `<a class="card link-card clean-home" href="#/clean">${icon('clock')}<span><b>Clean time</b>${subs.map((x) => `<small><b class="sub-count" data-since="${subStats(x, logs).last}">${esc(cleanSpan(subStats(x, logs).current))}</b> ${esc(x.name)}</small>`).join('')}</span>${icon('chevron')}</a>`;
+      startTick(repaintCounters);
+    }).catch(() => {});
     const tl = $('#today-line');
     if (tl) tl.textContent = today.length ? `Today: ${n(today.length, 'entry', 'entries')} recorded${withPain ? ` · latest pain ${withPain.pain}/10` : ''}.` : 'Nothing recorded yet today.';
     const active = list.filter((p) => p.status === 'active' || p.status === 'improving');
@@ -1084,6 +1092,242 @@ async function renderRoutine(id) {
       go(base.includes('/exercise') ? `${base}${base.includes('?') ? '&' : '?'}r=${saved.id}` : base);
     } catch (err) { busy(btn, false); $('.err').textContent = errMsg(err); }
   };
+}
+
+/* ---------- clean time: substances, each use or craving, the counter and a report ---------- */
+const SUB_PRESETS = [['Alcohol', 'alcohol', 'drinks'], ['Vape', 'vape', 'sessions'], ['Cigarettes', 'cigarettes', 'cigarettes'], ['Cannabis', 'cannabis', 'times']];
+const GOALS = { stop: 'Stop completely', cut_down: 'Cut down', track: 'Just keep track' };
+const SUB_REASONS = ['Stress', 'Pain', 'Low mood', 'Bored', 'With friends', 'Alone', 'Could not sleep', 'Celebrating', 'After a drink', 'Habit / routine'];
+const HELP = `<div class="card help-card"><b>Need to talk to someone?</b><span class="small muted">Free and confidential, any time of day.</span>
+  <a class="link" href="tel:0800567567">SADAG Suicide Crisis Line · 0800 567 567</a>
+  <a class="link" href="tel:0800121314">SADAG Substance Abuse Line · 0800 12 13 14</a>
+  <a class="link" href="tel:0861322322">Lifeline · 0861 322 322</a>
+  <span class="small muted">In danger right now? Call 112.</span></div>`;
+const DAY_MS = 864e5;
+function cleanSpan(ms) {
+  if (ms < 6e4) return 'Less than a minute';
+  const d = Math.floor(ms / DAY_MS); const h = Math.floor((ms % DAY_MS) / 36e5); const m = Math.floor((ms % 36e5) / 6e4);
+  if (d >= 1) return `${n(d, 'day')}${d < 30 && h ? `, ${h} h` : ''}`;
+  return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
+}
+const cleanShort = (ms) => { const d = Math.floor(ms / DAY_MS); const h = Math.floor(ms / 36e5); return d >= 1 ? n(d, 'day') : h >= 1 ? `${h} h` : `${Math.max(1, Math.floor(ms / 6e4))} min`; };
+const whenShort = (l) => `${D(l.at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}${l.time_known === false ? '' : `, ${fmtTime(l.at)}`}`;
+function subStats(s, all, now = Date.now()) {
+  const logs = all.filter((l) => l.substance_id === s.id);
+  const uses = logs.filter((l) => l.type === 'use').map((l) => +D(l.at)).filter((t) => t <= now);
+  const start = +D(s.clean_since);
+  const points = [...new Set([start, ...uses])].sort((a, b) => a - b);
+  const last = points[points.length - 1];
+  let longest = now - last;
+  for (let i = 1; i < points.length; i++) longest = Math.max(longest, points[i] - points[i - 1]);
+  return { logs, last, current: now - last, longest };
+}
+function inDays(logs, days, now = Date.now()) {
+  const from = startOfDay(now) - (days - 1) * DAY_MS;
+  const inP = logs.filter((l) => +D(l.at) >= from && +D(l.at) <= now);
+  const uses = inP.filter((l) => l.type === 'use'); const cravings = inP.filter((l) => l.type === 'craving');
+  const usedDays = new Set(uses.map((l) => dayKey(l.at)));
+  const amount = uses.reduce((t, l) => t + (Number(l.amount) || 0), 0);
+  const reasons = {}; inP.forEach((l) => (l.reasons || []).forEach((r) => { reasons[r] = (reasons[r] || 0) + 1; }));
+  return { from, uses, cravings, usedDays, amount, hasAmount: uses.some((l) => l.amount != null), reasons: Object.entries(reasons).sort((a, b) => b[1] - a[1]) };
+}
+function dayStrip(logs, days, now = Date.now()) {
+  const used = new Set(logs.filter((l) => l.type === 'use').map((l) => dayKey(l.at)));
+  const crav = new Set(logs.filter((l) => l.type === 'craving').map((l) => dayKey(l.at)));
+  const start = startOfDay(now) - (days - 1) * DAY_MS;
+  const cells = Array.from({ length: days }, (_, i) => { const t = start + i * DAY_MS + 12 * 36e5; const k = dayKey(t); const u = used.has(k);
+    return `<i class="${u ? 'u' : 'c'}${crav.has(k) && !u ? ' cr' : ''}" title="${esc(fmtDate(t))}: ${u ? 'used' : 'clean'}${crav.has(k) ? ', craving' : ''}"></i>`; }).join('');
+  return `<div class="strip" style="--n:${Math.min(days, 30)}" role="img" aria-label="${used.size ? `Used on ${n([...used].filter((k) => k >= dayKey(start)).length, 'day')}` : 'No use logged'} in the last ${days} days">${cells}</div>
+    <div class="strip-key small muted"><span><i class="c"></i>Clean</span><span><i class="c cr"></i>Craving, got through</span><span><i class="u"></i>Used</span></div>`;
+}
+const unitOf = (s, k) => (s.unit ? `${k} ${s.unit}` : String(k));
+function logRow(l, s) {
+  const what = l.type === 'use' ? `Used${l.amount != null ? ` · ${unitOf(s, Number(l.amount))}` : ''}` : `Craving${l.strength != null ? ` · ${l.strength}/10` : ''} · got through`;
+  return `<li class="tl-row log-row"><span class="tl-time">${l.time_known === false ? 'No time' : fmtTime(l.at)}</span>
+    <span class="log-main"><b class="${l.type === 'use' ? 'lg-u' : 'lg-c'}">${esc(what)}</b>${(l.reasons || []).length ? `<span class="small muted">${esc(l.reasons.join(', '))}</span>` : ''}${l.note ? `<span class="small">${esc(l.note)}</span>` : ''}</span>
+    <button type="button" class="icon-btn" data-del="${l.id}" aria-label="Delete this">${icon('trash')}</button></li>`;
+}
+function logsByDay(logs, s) {
+  const days = {}; logs.forEach((l) => { (days[dayKey(l.at)] ||= []).push(l); });
+  return Object.entries(days).map(([k, ls]) => `<li class="log-day"><div class="tl-day-l">${esc(dayLabel(ls[0].at))}</div><ol class="cards plain-rows">${ls.map((l) => logRow(l, s)).join('')}</ol></li>`).join('');
+}
+function startTick(fn) { clearInterval(tick); tick = setInterval(() => { if (!document.hidden) fn(); }, 30000); }
+let tick = null;
+
+function subCard(s, all) {
+  const st = subStats(s, all); const p = inDays(st.logs, 30);
+  return `<li class="card sub-card">
+    <a class="sub-top" href="#/sub/${s.id}"><span class="eyebrow">${esc(s.name)} · ${esc(GOALS[s.goal])}</span>
+      <b class="sub-count" data-since="${st.last}">${esc(cleanSpan(st.current))}</b>
+      <span class="small muted">${s.goal === 'track' ? 'since you last used' : 'clean'} · longest ${esc(cleanSpan(st.longest))} · used on ${n(p.usedDays.size, 'day')} of the last 30</span></a>
+    <div class="row-btns"><a class="btn" href="#/sub/${s.id}/log?t=craving">${icon('pulse')} Craving</a><a class="btn" href="#/sub/${s.id}/log?t=use">${icon('plus')} I used</a></div></li>`;
+}
+const repaintCounters = () => $$('.sub-count[data-since]').forEach((b) => { b.textContent = cleanSpan(Date.now() - Number(b.dataset.since)); });
+
+async function renderClean() {
+  shell({
+    tab: 'home', back: '#/',
+    body: `<div class="page-h"><h1 class="h1">Clean time</h1><a class="btn primary" href="#/sub/new">${icon('plus')} Add</a></div>
+      <p class="muted">Alcohol, a vape, cigarettes or anything else you want to stop, cut down or keep an eye on. The counter starts again when you log a use; your longest stretch stays.</p>
+      <ul class="cards" id="subs"><li class="empty">Loading…</li></ul>
+      <a class="card link-card" href="#/clean/report">${icon('report')}<span><b>Clean time report</b><small>The last 7, 30, 60 or 90 days, to keep or share</small></span>${icon('chevron')}</a>
+      ${HELP}`,
+  });
+  const [list, all] = await Promise.all([substances.list(), substances.logs()]);
+  $('#subs').innerHTML = list.map((s) => subCard(s, all)).join('') || `<li class="card empty-card"><b>Nothing tracked yet</b><span class="muted">Add what you want to stop or cut down, and when you last used it. The counter starts from there.</span><a class="btn primary" href="#/sub/new">${icon('plus')} Add a substance</a></li>`;
+  startTick(repaintCounters);
+}
+
+async function renderSubForm(id) {
+  const s = id ? (await substances.list()).find((x) => x.id === id) : null;
+  if (id && !s) return go('#/clean');
+  let kind = s?.kind || 'other';
+  let goal = s?.goal || 'stop';
+  shell({
+    back: s ? `#/sub/${s.id}` : '#/clean', tab: 'home',
+    body: `<h1 class="h1">${s ? 'Edit' : 'Track a substance'}</h1>
+      <form id="f" class="stack">
+        <div class="card stack">
+          <div class="lbl">What is it?</div>
+          <div class="chips" id="pre">${SUB_PRESETS.map(([nm, k]) => `<button type="button" class="chip-btn" data-k="${k}" data-n="${nm}" aria-pressed="${kind === k}">${esc(nm)}</button>`).join('')}</div>
+          <label class="field">Name<input name="name" required maxlength="60" placeholder="e.g. Alcohol, Vape" value="${esc(s?.name || '')}"></label>
+          <label class="field">Count it in <span class="hint">optional, e.g. drinks, sessions, cigarettes</span><input name="unit" maxlength="30" value="${esc(s?.unit || '')}"></label>
+        </div>
+        <div class="card stack">
+          <div class="lbl">Your goal</div>
+          <div class="seg seg-wrap" id="goal" role="radiogroup" aria-label="Your goal">${Object.entries(GOALS).map(([k, l]) => `<button type="button" role="radio" data-g="${k}" aria-checked="${goal === k}">${l}</button>`).join('')}</div>
+        </div>
+        <div class="card stack">
+          <label class="field">${s ? 'Counter starts from' : 'When did you last use it?'} <span class="hint">${s ? 'only change this to correct it' : 'roughly is fine; your clean time counts from here'}</span>
+            <input type="datetime-local" name="since" max="${localInput()}" value="${localInput(s?.clean_since || new Date())}"></label>
+        </div>
+        <label class="field">Why it matters to you <span class="hint">optional, only you see it</span><textarea name="why" rows="3" maxlength="2000">${esc(s?.why || '')}</textarea></label>
+        <p class="err" role="alert"></p>
+        ${s ? `<button type="button" class="btn danger wide" id="arch">${icon('trash')} Stop tracking this</button><p class="small muted center">Its history is kept but no longer shown.</p>` : ''}
+      </form>`,
+    foot: `<div class="sticky-cta"><button class="btn primary big" id="save" form="f">${icon('check')} Save</button></div>`,
+  });
+  const f = $('#f');
+  $$('#pre [data-k]').forEach((b) => { b.onclick = () => {
+    const pr = SUB_PRESETS.find((x) => x[1] === b.dataset.k); kind = pr[1];
+    $$('#pre [data-k]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    if (!f.name.value || SUB_PRESETS.some((x) => x[0] === f.name.value)) f.name.value = pr[0];
+    if (!f.unit.value || SUB_PRESETS.some((x) => x[2] === f.unit.value)) f.unit.value = pr[2];
+  }; });
+  $$('#goal [data-g]').forEach((b) => { b.onclick = () => { goal = b.dataset.g; $$('#goal [data-g]').forEach((x) => x.setAttribute('aria-checked', String(x === b))); }; });
+  $('#arch')?.addEventListener('click', async () => { if (!confirm(`Stop tracking ${s.name}?`)) return; await substances.archive(s.id).catch((e) => toast(errMsg(e))); toast('No longer tracked'); go('#/clean'); });
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const name = f.name.value.trim();
+    const preset = SUB_PRESETS.find((x) => x[0].toLowerCase() === name.toLowerCase());
+    const row = { name, kind: preset ? preset[1] : kind, goal, unit: f.unit.value.trim(), clean_since: new Date(f.since.value || Date.now()).toISOString(), why: f.why.value.trim() };
+    const btn = $('#save'); busy(btn, true);
+    try { const saved = s ? await substances.update(s.id, row) : await substances.create(row); toast('Saved'); go(`#/sub/${saved.id}`); } catch (err) { busy(btn, false); $('.err').textContent = errMsg(err); }
+  };
+}
+
+async function renderSub(id) {
+  const [list, all] = await Promise.all([substances.list(), substances.logs()]);
+  const s = list.find((x) => x.id === id);
+  if (!s) return go('#/clean');
+  const st = subStats(s, all); const p = inDays(st.logs, 30);
+  shell({
+    back: '#/clean', tab: 'home',
+    body: `<div class="card sub-hero">
+        <span class="eyebrow">${esc(s.name)} · ${esc(GOALS[s.goal])}</span>
+        <b class="sub-count big" data-since="${st.last}">${esc(cleanSpan(st.current))}</b>
+        <span class="muted">${s.goal === 'track' ? 'since you last used' : 'clean'}, since ${esc(fmtWhen({ at: st.last }))}</span>
+        ${s.why ? `<p class="small why">“${esc(s.why)}”</p>` : ''}
+      </div>
+      <div class="row-btns two-btns"><a class="btn" href="#/sub/${s.id}/log?t=craving">${icon('pulse')} I had a craving</a><a class="btn" href="#/sub/${s.id}/log?t=use">${icon('plus')} I used</a></div>
+      <div class="stats">
+        <div class="stat"><span><b>${esc(cleanShort(st.longest))}</b><small>longest stretch</small></span></div>
+        <div class="stat"><span><b>${p.usedDays.size}/30</b><small>days used</small></span></div>
+        <div class="stat"><span><b>${p.cravings.length}</b><small>${p.cravings.length === 1 ? 'craving' : 'cravings'} got through</small></span></div>
+      </div>
+      <div class="card"><div class="lbl">Last 30 days</div>${dayStrip(st.logs, 30)}
+        ${p.hasAmount ? `<p class="small muted">${esc(unitOf(s, p.amount))} in total over ${n(p.uses.length, 'time')}.</p>` : ''}
+        ${p.reasons.length ? `<p class="small muted">Most often: ${esc(p.reasons.slice(0, 3).map(([r, k]) => `${r} (${k})`).join(', '))}</p>` : ''}</div>
+      <div class="sec-h"><h2>History</h2><a class="link" href="#/sub/${s.id}/edit">Edit</a></div>
+      <ol class="tl log-list" id="hist">${logsByDay(st.logs.slice(0, 200), s) || '<li class="empty">Nothing logged yet. Log a use or a craving when it happens.</li>'}</ol>
+      ${HELP}`,
+  });
+  startTick(repaintCounters);
+  $$('#hist [data-del]').forEach((b) => { b.onclick = async () => { if (!confirm('Delete this from your history?')) return; await substances.unlog(b.dataset.del).catch((e) => toast(errMsg(e))); toast('Deleted'); route(); }; });
+}
+
+async function renderSubLog(id) {
+  const s = (await substances.list()).find((x) => x.id === id);
+  if (!s) return go('#/clean');
+  const use = params().get('t') !== 'craving';
+  shell({
+    back: `#/sub/${s.id}`, tab: 'home',
+    body: `<h1 class="h1">${use ? `I used: ${esc(s.name)}` : `Craving: ${esc(s.name)}`}</h1>
+      <p class="muted">${use ? 'Thank you for being honest. Logging it is part of it; your counter starts again, and your longest stretch stays.' : 'Getting through a craving counts. Write down what was going on, so you can spot the pattern.'}</p>
+      <form id="f" class="stack">
+        <div class="card stack" id="when"></div>
+        <div class="card stack">
+          ${use ? `<label class="field">How much? <span class="hint">optional${s.unit ? `, in ${esc(s.unit)}` : ''}</span><input name="amount" type="number" inputmode="decimal" min="0" max="10000" step="any"></label>` : '<div id="str"></div>'}
+          <div id="why"></div>
+        </div>
+        <label class="field">Notes <span class="hint">optional</span><textarea name="note" rows="3" maxlength="4000" placeholder="${use ? 'Where you were, how you feel now…' : 'What helped you get through it…'}"></textarea></label>
+        <p class="err" role="alert"></p>
+      </form>
+      ${HELP}`,
+    foot: `<div class="sticky-cta"><button class="btn primary big" id="save" form="f">${icon('check')} Save</button></div>`,
+  });
+  const when = whenPicker($('#when'));
+  const strength = use ? () => null : painPicker($('#str'), null, 'How strong was it?');
+  const reasons = chipsPicker($('#why'), { options: SUB_REASONS, label: 'What was going on?' });
+  const f = $('#f');
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const w = when();
+    if (+D(w.at) > Date.now() + 6e4) { $('.err').textContent = 'That time is still to come.'; return; }
+    const amt = use && f.amount.value !== '' ? Number(f.amount.value) : null;
+    const btn = $('#save'); busy(btn, true);
+    try {
+      await substances.log({ substance_id: s.id, type: use ? 'use' : 'craving', at: w.at, time_known: w.time_known, amount: amt, strength: strength(), reasons: reasons(), note: f.note.value.trim() });
+      toast(use ? 'Logged. Starting again is part of it.' : 'Well done for getting through it');
+      go(`#/sub/${s.id}`);
+    } catch (err) { busy(btn, false); $('.err').textContent = errMsg(err); }
+  };
+}
+
+async function renderCleanReport() {
+  const days = [7, 30, 60, 90].includes(Number(params().get('d'))) ? Number(params().get('d')) : 30;
+  shell({
+    back: '#/clean', tab: 'home',
+    body: `<div class="page-h no-print"><h1 class="h1">Clean time report</h1></div>
+      <div class="seg no-print" role="tablist">${[7, 30, 60, 90].map((k) => `<a role="tab" href="#/clean/report?d=${k}" aria-selected="${k === days}">${k} days</a>`).join('')}</div>
+      <article class="card clean-rep" id="rep"><p class="empty">Loading…</p></article>
+      <div class="row-btns two-btns no-print"><button class="btn" id="share">${icon('share')} Share as text</button><button class="btn primary" id="print">${icon('download')} Save as PDF</button></div>
+      <p class="small muted no-print">Save as PDF opens the print screen; choose Save to Files (iPhone: pinch out on the preview, then share).</p>`,
+  });
+  const [list, all] = await Promise.all([substances.list(), substances.logs()]);
+  const now = Date.now(); const from = startOfDay(now) - (days - 1) * DAY_MS;
+  const text = [`Dr Pocket · Clean time · the last ${days} days (${fmtDate(from)} to ${fmtDate(now)})`];
+  const secs = list.map((s) => {
+    const st = subStats(s, all, now); const p = inDays(st.logs, days, now);
+    text.push('', `${s.name} (${GOALS[s.goal]})`, `Clean time now: ${cleanSpan(st.current)} (since ${fmtWhen({ at: st.last })})`, `Longest stretch: ${cleanSpan(st.longest)}`,
+      `Used on ${p.usedDays.size} of ${days} days, ${n(p.uses.length, 'time')}${p.hasAmount ? `, ${unitOf(s, p.amount)} in total` : ''}`, `Cravings got through: ${p.cravings.length}`,
+      ...(p.reasons.length ? [`Most often: ${p.reasons.slice(0, 4).map(([r, k]) => `${r} (${k})`).join(', ')}`] : []),
+      ...p.uses.slice().reverse().map((l) => `- ${fmtWhen(l)}: used${l.amount != null ? ` ${unitOf(s, Number(l.amount))}` : ''}${l.note ? `. ${l.note}` : ''}`));
+    return `<section class="rsec"><h2>${esc(s.name)} <span class="muted small">${esc(GOALS[s.goal])}</span></h2>
+      <div class="stats">
+        <div class="stat"><span><b>${esc(cleanShort(st.current))}</b><small>clean now</small></span></div>
+        <div class="stat"><span><b>${esc(cleanShort(st.longest))}</b><small>longest stretch</small></span></div>
+        <div class="stat"><span><b>${p.usedDays.size}/${days}</b><small>days used</small></span></div>
+      </div>
+      ${dayStrip(st.logs, days, now)}
+      <p class="small">${n(p.uses.length, 'use')} logged${p.hasAmount ? ` (${esc(unitOf(s, p.amount))} in total)` : ''} · ${n(p.cravings.length, 'craving')} got through without using.${p.reasons.length ? ` Most often: ${esc(p.reasons.slice(0, 4).map(([r, k]) => `${r} (${k})`).join(', '))}.` : ''}</p>
+      ${p.uses.length ? `<table class="u-table"><thead><tr><th>When</th><th>How much</th><th>Notes</th></tr></thead><tbody>${p.uses.slice().reverse().map((l) => `<tr><td>${esc(whenShort(l))}</td><td>${l.amount != null ? esc(unitOf(s, Number(l.amount))) : '—'}</td><td>${esc([...(l.reasons || []), l.note].filter(Boolean).join('. '))}</td></tr>`).join('')}</tbody></table>` : '<p class="small muted">No use logged in this period.</p>'}
+    </section>`;
+  });
+  $('#rep').innerHTML = `<p class="eyebrow">Dr Pocket · Clean time</p><h2 class="h1">The last ${days} days</h2><p class="muted small">${esc(fmtDate(from))} to ${esc(fmtDate(now))} · made ${esc(fmtDate(now))}, ${esc(fmtTime(now))}. Self-reported.</p>
+    ${secs.join('') || '<p class="empty">Nothing tracked yet.</p>'}`;
+  $('#print').onclick = () => window.print();
+  $('#share').onclick = async () => { const t = text.join('\n'); try { if (navigator.share) await navigator.share({ title: 'Clean time report', text: t }); else { await navigator.clipboard.writeText(t); toast('Copied'); } } catch {} };
 }
 
 /* ---------- timeline across everything ---------- */
@@ -1587,6 +1831,8 @@ async function route() {
       case 'usage': return await renderUsage();
       case 'password': return renderPassword();
       case 'checkin': return await renderCheckin();
+      case 'clean': return parts[1] === 'report' ? await renderCleanReport() : await renderClean();
+      case 'sub': return parts[1] === 'new' ? await renderSubForm(null) : parts[2] === 'edit' ? await renderSubForm(parts[1]) : parts[2] === 'log' ? await renderSubLog(parts[1]) : await renderSub(parts[1]);
       default: return await renderHome();
     }
   } catch (e) {
