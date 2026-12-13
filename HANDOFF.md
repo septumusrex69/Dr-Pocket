@@ -172,6 +172,19 @@ Show screenshots of visual changes before going live, and keep explanations plai
   from a list (My health, Healing my shoulder, A clear head, Better sleep, My mood, Family, Save money, Fitness, Work,
   Feel in control, + Other) plus "In your own words" (`why`). Shown under the counter, at the top of the I used /
   craving screens, and in the clean time report.
+- **Goals** (`#/goals`, added 13 Dec at the owner's request; migration `0009_goals.sql`, tables `goals` and
+  `goal_logs`): what the person wants to be able to do again, as a **Realistic target** or a **Big goal** (may not be
+  realistic; to ask the doctor). Measured as a number with a unit and a goal value (km, kg, minutes; "lower is
+  better" option) or as yes / no ("Can I lift my arm above my head?"). Optional problem, date, why it matters, and
+  what the doctor or physio says (Not discussed yet / Realistic / Not yet, maybe later / Not realistic, plus their
+  words) and "Ask about this at my next appointment". Each "Where are you now?" is a `goal_logs` row; the first is
+  the starting point. Detail shows now vs goal, % of the way (now ÷ goal; for lower-is-better, from the start), to
+  go, best, a line over time with the goal line, and history. **For your next appointment** (`#/goals/discuss`):
+  each goal to ask about with where the person is now, what the doctor said, and a suggested question; Save as PDF
+  (print) or share as text. Home card shows up to three goals with bars. Ideas list: Walk, Run, Lift, Carry, Swim,
+  Computer work without pain, Drive, Lift my arm above my head, Sleep on my right side, Sleep through the night.
+  13 Dec: two goals added for the owner from their own words: "Walk 10 km" (Big goal, starting point 3 km, "I can walk
+  2–3 km, not more") and "Lift 10 kg" (Big goal, starting point not recorded). Not offline for saving yet.
 - **End-of-day check-in** (`#/checkin`): "your day so far" summary (on the device), day rating 1–5, overall pain,
   sleep hours and quality, energy, mood, a line of words. Saved as a `kind='day'` entry (General, no problem).
 - **Evening reminder:** 21:00 South African time. Vercel cron `0 19 * * *` → `api/evening.js` calls the database

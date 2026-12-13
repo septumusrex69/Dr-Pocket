@@ -535,3 +535,24 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--focus);outline-o
 .why-chips{justify-content:center}
 .why-card .why-chips{justify-content:flex-start}
 .why-chips .small-chip{background:var(--accent-soft);color:var(--accent);padding:4px 10px;border-radius:999px;font-weight:600}
+
+/* ---------- goals ---------- */
+.goal-card{display:flex;flex-direction:column;gap:8px}
+.g-bar{height:10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);overflow:hidden}
+.g-bar i{display:block;height:100%;background:var(--accent);border-radius:999px}
+.goals-home small{display:block;margin-top:6px}
+.goals-home .g-bar{height:6px;margin-top:3px}
+.goals-home>span{flex:1;min-width:0}
+.goal-hero{display:flex;flex-direction:column;gap:8px}
+.goal-hero .h1{margin:0}
+.g-big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.g-big b{font-size:2em;color:var(--accent);line-height:1.1}
+.g-spark{width:100%;height:auto;display:block}
+.g-ln{fill:none;stroke:var(--accent);stroke-width:2.5}
+.g-pt{fill:var(--accent)}
+.g-tl{stroke:var(--muted);stroke-dasharray:4 4}
+.g-tt{fill:var(--muted);font-size:11px;font-family:var(--f)}
+.g-hint{margin:-4px 0 8px}
+.status.dream{background:var(--mid-soft);color:var(--mid)}
+.clean-rep h2 .small{font-size:.6em;font-weight:600}
+.clean-rep .rsec p{margin:0}

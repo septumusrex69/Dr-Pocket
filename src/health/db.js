@@ -72,7 +72,7 @@ export const outbox = {
 // While there is signal, keep a full copy of the journal on the phone for the next time there is none.
 export async function warmOffline() {
   if (net.down()) return;
-  await Promise.allSettled([entries.list({ limit: 3000 }), problems.list(), routines.list(), substances.list(), substances.logs()]);
+  await Promise.allSettled([entries.list({ limit: 3000 }), problems.list(), routines.list(), substances.list(), substances.logs(), goals.list(), goals.logs()]);
 }
 let syncing = null;
 export function sync() {
@@ -279,6 +279,16 @@ export const substances = {
   archive: async (id) => must(await sb.from('substances').update({ archived: true, updated_at: new Date().toISOString() }).eq('id', id)),
   log: async (r) => must(await sb.from('substance_logs').insert(r).select().single()),
   unlog: async (id) => must(await sb.from('substance_logs').delete().eq('id', id)),
+};
+
+/* ---------- goals: what the person wants to be able to do, and each "where am I now" ---------- */
+export const goals = {
+  list: () => cached('goals', () => sb.from('goals').select('*').neq('status', 'archived').order('created_at')),
+  logs: () => cached('goal_logs', () => sb.from('goal_logs').select('*').order('at').limit(5000)),
+  create: async (r) => must(await sb.from('goals').insert(r).select().single()),
+  update: async (id, r) => must(await sb.from('goals').update({ ...r, updated_at: new Date().toISOString() }).eq('id', id).select().single()),
+  log: async (r) => must(await sb.from('goal_logs').insert(r).select().single()),
+  unlog: async (id) => must(await sb.from('goal_logs').delete().eq('id', id)),
 };
 
 /* ---------- Claude usage and credit ---------- */

@@ -4,7 +4,7 @@
 // worked out on the device from what was recorded; the doctor summary is written by Claude only when
 // the person asks for it and agrees to send the entries.
 import './health.css';
-import { sb, auth, problems, entries, files, reports, routines, substances, usage, outbox, sync, warmOffline, net } from './db.js';
+import { sb, auth, problems, entries, files, reports, routines, substances, goals, usage, outbox, sync, warmOffline, net } from './db.js';
 import { dictation } from './dictate.js';
 import { icon, mark, lockup } from './icons.js';
 import { MODES, currentMode, applyMode } from './appearance.js';
@@ -96,7 +96,7 @@ function paintNet() {
     ? `${icon('info')}<span><b>No signal.</b> Keep going: everything you save stays on this phone${waiting ? ` (${n(waiting, 'change')} waiting)` : ''} and uploads when you have signal.</span>`
     : `${icon('clock')}<span>Uploading ${n(waiting, 'change')} saved without signal…</span>`;
 }
-const FORM_ROUTES = /^#\/(add|exercise|checkin|routine|problem|password|sub\/)/;
+const FORM_ROUTES = /^#\/(add|exercise|checkin|routine|problem|password|sub\/|goal\/)/;
 async function trySync() {
   const done = await sync().catch(() => 0);
   warmOffline().catch(() => {});
@@ -571,6 +571,7 @@ async function renderHome() {
         <a class="qa" href="#/exercise">${icon('dumbbell')}<span><b>Log exercise</b><small>A routine or one exercise</small></span></a>
       </div>
       <div id="eod"></div>
+      <div id="goalsh"></div>
       <div id="clean"></div>
       <div class="sec-h"><h2>Active problems</h2><a class="link" href="#/problems">See all</a></div>
       <ul class="cards" id="probs"><li class="empty">Loading…</li></ul>
@@ -594,6 +595,13 @@ async function renderHome() {
     if (eod) eod.innerHTML = done
       ? `<a class="card link-card eod done" href="#/e/${done.id}">${icon('moon')}<span><b>Today’s check-in: ${esc(RATING[done.checkin?.rating] || 'done')}</b><small>${esc(summaryOf(done) || 'Tap to see or change it')}</small></span>${icon('chevron')}</a>`
       : `<a class="card link-card eod ${h >= 17 ? 'due' : ''}" href="#/checkin">${icon('moon')}<span><b>End-of-day check-in</b><small>${h >= 17 ? 'One minute: how was your day overall?' : 'Do it this evening; a reminder comes at 21:00 if it is switched on.'}</small></span>${icon('chevron')}</a>`;
+    Promise.all([goals.list(), goals.logs()]).then(([gs, gl]) => {
+      const host = $('#goalsh'); if (!host) return;
+      const act = gs.filter((g) => g.status === 'active');
+      host.innerHTML = act.length
+        ? `<a class="card link-card goals-home" href="#/goals">${icon('chart')}<span><b>Goals</b>${act.slice(0, 3).map((g) => { const st = goalState(g, gl); return `<small>${esc(g.title)}${st.pct != null ? ` · ${Math.round(st.pct * 100)}%` : ''}</small>${bar(st.pct)}`; }).join('')}</span>${icon('chevron')}</a>`
+        : `<a class="card link-card" href="#/goals">${icon('chart')}<span><b>Goals</b><small>What you want to be able to do again, and how far you are</small></span>${icon('chevron')}</a>`;
+    }).catch(() => {});
     substances.list().then(async (subs) => {
       const host = $('#clean'); if (!host) return;
       if (!subs.length) { host.innerHTML = `<a class="card link-card" href="#/clean">${icon('clock')}<span><b>Clean time</b><small>Count your days free of alcohol, a vape or anything else</small></span>${icon('chevron')}</a>`; return; }
@@ -1341,6 +1349,230 @@ async function renderCleanReport() {
   $('#share').onclick = async () => { const t = text.join('\n'); try { if (navigator.share) await navigator.share({ title: 'Clean time report', text: t }); else { await navigator.clipboard.writeText(t); toast('Copied'); } } catch {} };
 }
 
+/* ---------- goals: what you want to be able to do, where you are now, and what the doctor says ---------- */
+const GOAL_KINDS = { target: 'Realistic target', dream: 'Big goal' };
+const GOAL_KIND_HINT = { target: 'Something you can reach with work, maybe in weeks or months.', dream: 'What you would love to do one day, even if it may not be realistic. Worth asking the doctor about.' };
+const DOC_STATUS = { not_discussed: 'Not discussed yet', realistic: 'Realistic', not_yet: 'Not yet, maybe later', not_realistic: 'Not realistic' };
+const GOAL_PRESETS = [
+  ['Walk', 'number', 'km', 10], ['Run', 'number', 'km', 5], ['Lift', 'number', 'kg', 10], ['Carry', 'number', 'kg', 10],
+  ['Swim', 'number', 'm', 500], ['Computer work without pain', 'number', 'minutes', 120], ['Drive', 'number', 'hours', 4],
+  ['Lift my arm above my head', 'yesno', '', null], ['Sleep on my right side', 'yesno', '', null], ['Sleep through the night', 'yesno', '', null],
+];
+const fmtNum = (v) => (v == null ? '—' : String(Math.round(Number(v) * 100) / 100));
+const withUnit = (g, v) => (v == null ? '—' : `${fmtNum(v)}${g.unit ? ` ${g.unit}` : ''}`);
+function goalState(g, all) {
+  const logs = all.filter((l) => l.goal_id === g.id).sort((a, b) => +D(a.at) - +D(b.at));
+  const first = logs[0]; const last = logs[logs.length - 1];
+  if (g.measure === 'yesno') {
+    const able = last ? last.able : null;
+    return { logs, first, last, pct: able ? 1 : 0, able, line: last ? (able ? 'Yes, I can do this now' : 'Not yet') : 'Not checked yet' };
+  }
+  const nums = logs.filter((l) => l.value != null);
+  const cur = nums.length ? Number(nums[nums.length - 1].value) : null;
+  const start = nums.length ? Number(nums[0].value) : null;
+  const best = nums.length ? (g.higher_better ? Math.max(...nums.map((l) => Number(l.value))) : Math.min(...nums.map((l) => Number(l.value)))) : null;
+  const t = g.target == null ? null : Number(g.target);
+  let pct = null;
+  if (cur != null && t != null) {
+    if (g.higher_better) pct = t > 0 ? cur / t : 1;
+    else pct = start === t ? (cur <= t ? 1 : 0) : (start - cur) / (start - t);
+    pct = Math.max(0, Math.min(1, pct));
+  }
+  const gap = cur != null && t != null ? (g.higher_better ? t - cur : cur - t) : null;
+  const line = cur == null ? 'Where you are now is not recorded yet' : t == null ? `Now ${withUnit(g, cur)}` : gap <= 0 ? `Reached: ${withUnit(g, cur)} of ${withUnit(g, t)}` : `Now ${withUnit(g, cur)} of ${withUnit(g, t)} · ${withUnit(g, gap)} to go`;
+  return { logs, nums, first, last, cur, start, best, target: t, pct, gap, line };
+}
+const bar = (pct) => `<div class="g-bar" role="img" aria-label="${pct == null ? 'Progress not known yet' : `${Math.round(pct * 100)}% of the way`}"><i style="width:${pct == null ? 0 : Math.round(pct * 100)}%"></i></div>`;
+function goalSpark(g, st) {
+  const pts = st.nums || []; if (pts.length < 2 && st.target == null) return '';
+  const W = 320, Hh = 110, P = 8;
+  const t0 = pts.length ? +D(pts[0].at) : Date.now(); const t1 = Math.max(Date.now(), t0 + DAY_MS);
+  const vals = [...pts.map((l) => Number(l.value)), st.target ?? 0, 0];
+  const vmax = Math.max(...vals) * 1.08 || 1;
+  const x = (t) => P + ((t - t0) / (t1 - t0)) * (W - 2 * P); const y = (v) => Hh - P - (v / vmax) * (Hh - 2 * P);
+  const line = pts.map((l, i) => `${i ? 'L' : 'M'}${x(+D(l.at)).toFixed(1)},${y(Number(l.value)).toFixed(1)}`).join('');
+  return `<svg class="g-spark" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Progress over time">
+    ${st.target != null ? `<line x1="${P}" x2="${W - P}" y1="${y(st.target)}" y2="${y(st.target)}" class="g-tl"/><text x="${W - P}" y="${y(st.target) - 4}" text-anchor="end" class="g-tt">Goal ${esc(withUnit(g, st.target))}</text>` : ''}
+    ${pts.length > 1 ? `<path d="${line}" class="g-ln"/>` : ''}${pts.map((l) => `<circle cx="${x(+D(l.at)).toFixed(1)}" cy="${y(Number(l.value)).toFixed(1)}" r="3.5" class="g-pt"/>`).join('')}</svg>`;
+}
+function goalCard(g, all, names) {
+  const st = goalState(g, all);
+  return `<li><a class="card goal-card" href="#/goal/${g.id}">
+    <div class="prob-h"><div><b>${esc(g.title)}</b><span class="muted small">${esc([names[g.problem_id], g.due_on ? `by ${fmtDate(g.due_on)}` : ''].filter(Boolean).join(' · ') || GOAL_KINDS[g.kind])}</span></div>${g.status === 'achieved' ? `<span class="status improving">Reached</span>` : `<span class="status ${g.kind === 'dream' ? 'dream' : 'active'}">${GOAL_KINDS[g.kind]}</span>`}</div>
+    ${bar(st.pct)}<span class="small">${esc(st.line)}</span>
+    ${g.doctor_status !== 'not_discussed' ? `<span class="small muted">Doctor: ${esc(DOC_STATUS[g.doctor_status])}</span>` : ''}</a></li>`;
+}
+
+async function renderGoals() {
+  shell({
+    tab: 'home', back: '#/',
+    body: `<div class="page-h"><h1 class="h1">Goals</h1><a class="btn primary" href="#/goal/new">${icon('plus')} Add</a></div>
+      <p class="muted">What you want to be able to do again, where you are now, and how far you still have to go. Update where you are now whenever you test it.</p>
+      <div id="glist"><p class="empty">Loading…</p></div>
+      <a class="card link-card" href="#/goals/discuss">${icon('report')}<span><b>For your next appointment</b><small>Your goals, where you are now, and the questions to ask</small></span>${icon('chevron')}</a>`,
+  });
+  const [list, all, probs] = await Promise.all([goals.list(), goals.logs(), problems.list().catch(() => [])]);
+  const names = Object.fromEntries(probs.map((p) => [p.id, p.title]));
+  const sec = (title, hint, xs) => (xs.length ? `<div class="sec-h"><h2>${title}</h2></div>${hint ? `<p class="small muted g-hint">${hint}</p>` : ''}<ul class="cards">${xs.map((g) => goalCard(g, all, names)).join('')}</ul>` : '');
+  const act = list.filter((g) => g.status === 'active');
+  $('#glist').innerHTML = list.length ? sec('Realistic targets', GOAL_KIND_HINT.target, act.filter((g) => g.kind === 'target')) + sec('Big goals', GOAL_KIND_HINT.dream, act.filter((g) => g.kind === 'dream')) + sec('Reached', '', list.filter((g) => g.status === 'achieved'))
+    : `<div class="card empty-card"><b>No goals yet</b><span class="muted">For example "Walk 10 km" (you can walk 3 km now) or "Lift 10 kg". Add where you are now, and the app shows how far you still have to go.</span><a class="btn primary" href="#/goal/new">${icon('plus')} Add a goal</a></div>`;
+}
+
+async function renderGoalForm(id) {
+  const [list, probs] = await Promise.all([goals.list(), problems.list().catch(() => [])]);
+  const g = id ? list.find((x) => x.id === id) : null;
+  if (id && !g) return go('#/goals');
+  let kind = g?.kind || 'target'; let measure = g?.measure || 'number'; let higher = g ? g.higher_better : true; let doc = g?.doctor_status || 'not_discussed';
+  const pid = g ? g.problem_id || 'none' : (probs.find((p) => p.status === 'active')?.id || 'none');
+  shell({
+    back: g ? `#/goal/${g.id}` : '#/goals', tab: 'home',
+    body: `<h1 class="h1">${g ? 'Edit goal' : 'New goal'}</h1>
+      <form id="f" class="stack">
+        <div class="card stack">
+          ${g ? '' : `<div class="lbl">Ideas</div><div class="chips" id="pre">${GOAL_PRESETS.map(([t], i) => `<button type="button" class="chip-btn" data-i="${i}">${esc(t)}</button>`).join('')}</div>`}
+          <label class="field">What do you want to be able to do?<input name="title" required maxlength="120" placeholder="e.g. Walk 10 km" value="${esc(g?.title || '')}"></label>
+          <label class="field">For<select name="problem">${probs.filter((p) => p.status !== 'archived' || p.id === pid).map((p) => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.title)}</option>`).join('')}<option value="none" ${pid === 'none' ? 'selected' : ''}>General (not one problem)</option></select></label>
+        </div>
+        <div class="card stack">
+          <div class="lbl">What kind of goal?</div>
+          <div class="seg" id="kind" role="radiogroup" aria-label="What kind of goal">${Object.entries(GOAL_KINDS).map(([k, l]) => `<button type="button" role="radio" data-v="${k}" aria-checked="${kind === k}">${l}</button>`).join('')}</div>
+          <p class="small muted" id="khint"></p>
+        </div>
+        <div class="card stack">
+          <div class="lbl">How do you measure it?</div>
+          <div class="seg" id="meas" role="radiogroup" aria-label="How do you measure it">${[['number', 'A number'], ['yesno', 'Can I do it? Yes / no']].map(([k, l]) => `<button type="button" role="radio" data-v="${k}" aria-checked="${measure === k}">${l}</button>`).join('')}</div>
+          <div id="numf" class="stack">
+            <div class="two"><label class="field">Goal<input name="target" type="number" inputmode="decimal" min="0" step="any" placeholder="10" value="${g?.target ?? ''}"></label>
+            <label class="field">Unit<input name="unit" maxlength="30" placeholder="km, kg, minutes" value="${esc(g?.unit || '')}"></label></div>
+            ${g ? '' : '<label class="field">Where are you now? <span class="hint">your starting point; leave empty if you don\'t know yet</span><input name="now" type="number" inputmode="decimal" min="0" step="any" placeholder="3"></label>'}
+            <label class="check"><input type="checkbox" name="lower" ${higher ? '' : 'checked'}> Lower is better <span class="hint">e.g. seconds to do something, or pain level</span></label>
+          </div>
+          ${g ? '' : '<div id="ynf" class="stack"><div class="lbl">Can you do it now?</div><div class="seg" id="ablenow" role="radiogroup" aria-label="Can you do it now"><button type="button" role="radio" data-v="" aria-checked="true">Not sure</button><button type="button" role="radio" data-v="no" aria-checked="false">Not yet</button><button type="button" role="radio" data-v="yes" aria-checked="false">Yes</button></div></div>'}
+          <label class="field">By when? <span class="hint">optional</span><input type="date" name="due" value="${g?.due_on || ''}"></label>
+        </div>
+        <div class="card stack">
+          <div class="lbl">What does the doctor or physio say?</div>
+          <div class="seg seg-wrap" id="doc" role="radiogroup" aria-label="What does the doctor say">${Object.entries(DOC_STATUS).map(([k, l]) => `<button type="button" role="radio" data-v="${k}" aria-checked="${doc === k}">${l}</button>`).join('')}</div>
+          <label class="field">Their words <span class="hint">optional</span><textarea name="docnote" rows="2" maxlength="2000" placeholder="e.g. Maybe in 6 months if the muscles get stronger">${esc(g?.doctor_note || '')}</textarea></label>
+          <label class="check"><input type="checkbox" name="discuss" ${g ? (g.discuss ? 'checked' : '') : 'checked'}> Ask about this at my next appointment</label>
+        </div>
+        <label class="field">Why it matters to you <span class="hint">optional</span><textarea name="why" rows="2" maxlength="2000">${esc(g?.why || '')}</textarea></label>
+        <p class="err" role="alert"></p>
+        ${g ? `<div class="two"><button type="button" class="btn" id="reach">${icon('check')} ${g.status === 'achieved' ? 'Not reached after all' : 'I reached it'}</button><button type="button" class="btn danger" id="arch">${icon('trash')} Remove</button></div>` : ''}
+      </form>`,
+    foot: `<div class="sticky-cta"><button class="btn primary big" id="save" form="f">${icon('check')} Save goal</button></div>`,
+  });
+  const f = $('#f');
+  let ableNow = '';
+  const radio = (sel, set) => $$(`${sel} [data-v]`).forEach((b) => { b.onclick = () => { $$(`${sel} [data-v]`).forEach((x) => x.setAttribute('aria-checked', String(x === b))); set(b.dataset.v); paint(); }; });
+  const paint = () => { $('#khint').textContent = GOAL_KIND_HINT[kind]; $('#numf').hidden = measure !== 'number'; if ($('#ynf')) $('#ynf').hidden = measure !== 'yesno'; };
+  radio('#kind', (v) => { kind = v; }); radio('#meas', (v) => { measure = v; }); radio('#doc', (v) => { doc = v; }); if ($('#ablenow')) radio('#ablenow', (v) => { ableNow = v; });
+  $$('#pre [data-i]').forEach((b) => { b.onclick = () => {
+    const [t, m, u, tg] = GOAL_PRESETS[+b.dataset.i]; measure = m;
+    $$('#meas [data-v]').forEach((x) => x.setAttribute('aria-checked', String(x.dataset.v === m)));
+    f.title.value = m === 'number' ? `${t} ${tg} ${u}` : t; f.unit.value = u; f.target.value = tg ?? ''; paint(); f.title.focus();
+  }; });
+  paint();
+  $('#arch')?.addEventListener('click', async () => { if (!confirm('Remove this goal? Its history is kept but no longer shown.')) return; await goals.update(g.id, { status: 'archived' }).catch((e) => toast(errMsg(e))); toast('Goal removed'); go('#/goals'); });
+  $('#reach')?.addEventListener('click', async () => { await goals.update(g.id, { status: g.status === 'achieved' ? 'active' : 'achieved' }).catch((e) => toast(errMsg(e))); toast(g.status === 'achieved' ? 'Back to active' : 'Well done!'); go(`#/goal/${g.id}`); });
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const row = { title: f.title.value.trim(), problem_id: f.problem.value === 'none' ? null : f.problem.value, kind, measure, unit: measure === 'number' ? f.unit.value.trim() : '', target: measure === 'number' && f.target.value !== '' ? Number(f.target.value) : null,
+      higher_better: !f.lower.checked, due_on: f.due.value || null, doctor_status: doc, doctor_note: f.docnote.value.trim(), discuss: f.discuss.checked, why: f.why.value.trim() };
+    const btn = $('#save'); busy(btn, true);
+    try {
+      const saved = g ? await goals.update(g.id, row) : await goals.create(row);
+      if (!g && measure === 'number' && f.now.value !== '') await goals.log({ goal_id: saved.id, value: Number(f.now.value), note: 'Starting point' });
+      if (!g && measure === 'yesno' && ableNow) await goals.log({ goal_id: saved.id, able: ableNow === 'yes', note: 'Starting point' });
+      toast('Goal saved'); go(`#/goal/${saved.id}`);
+    } catch (err) { busy(btn, false); $('.err').textContent = errMsg(err); }
+  };
+}
+
+async function renderGoal(id) {
+  const [list, all, probs] = await Promise.all([goals.list(), goals.logs(), problems.list().catch(() => [])]);
+  const g = list.find((x) => x.id === id);
+  if (!g) return go('#/goals');
+  const st = goalState(g, all);
+  const pname = probs.find((p) => p.id === g.problem_id)?.title;
+  shell({
+    back: '#/goals', tab: 'home',
+    body: `<div class="card goal-hero">
+        <span class="eyebrow">${esc([GOAL_KINDS[g.kind], pname].filter(Boolean).join(' · '))}</span>
+        <h1 class="h1">${esc(g.title)}</h1>
+        ${g.measure === 'number' ? `<div class="g-big"><b>${esc(withUnit(g, st.cur))}</b><span class="muted">${st.target != null ? `of ${esc(withUnit(g, st.target))}` : 'now'}</span></div>${bar(st.pct)}
+          <span class="small">${st.pct != null ? `${Math.round(st.pct * 100)}% of the way` : ''}${st.gap != null ? (st.gap > 0 ? ` · ${esc(withUnit(g, st.gap))} to go` : ' · reached') : ''}${st.start != null && st.nums.length > 1 ? ` · started at ${esc(withUnit(g, st.start))}` : ''}${st.best != null && st.best !== st.cur ? ` · best ${esc(withUnit(g, st.best))}` : ''}</span>`
+          : `<div class="g-big"><b>${esc(st.line)}</b></div>`}
+        ${g.due_on ? `<span class="small muted">By ${esc(fmtDate(g.due_on))}</span>` : ''}
+        ${g.status === 'achieved' ? '<span class="status improving">Reached</span>' : ''}
+      </div>
+      <form id="lf" class="card stack">
+        <div class="lbl">Where are you now?</div>
+        ${g.measure === 'number' ? `<div class="two"><label class="field">${esc(g.unit ? `In ${g.unit}` : 'Number')}<input name="value" type="number" inputmode="decimal" min="0" step="any" required placeholder="${st.cur ?? ''}"></label><label class="field">When<input name="at" type="date" value="${dayKey(new Date())}" max="${dayKey(new Date())}"></label></div>`
+          : `<div class="seg" id="able" role="radiogroup" aria-label="Can you do it now"><button type="button" role="radio" data-v="no" aria-checked="false">Not yet</button><button type="button" role="radio" data-v="yes" aria-checked="false">Yes, I can</button></div><label class="field">When<input name="at" type="date" value="${dayKey(new Date())}" max="${dayKey(new Date())}"></label>`}
+        <label class="field">Notes <span class="hint">optional, e.g. how it felt, pain after</span><input name="note" maxlength="2000"></label>
+        <p class="err" role="alert"></p>
+        <button class="btn primary" id="lsave">${icon('check')} Save where I am now</button>
+      </form>
+      ${g.measure === 'number' ? `<div class="card">${goalSpark(g, st) || '<p class="small muted">Save where you are now a few times to see a line here.</p>'}</div>` : ''}
+      <div class="card stack">
+        <div class="lbl">Doctor or physio</div>
+        <span><b>${esc(DOC_STATUS[g.doctor_status])}</b>${g.discuss ? ' · <span class="muted">to ask at the next appointment</span>' : ''}</span>
+        ${g.doctor_note ? `<p class="small">“${esc(g.doctor_note)}”</p>` : ''}
+        ${g.why ? `<p class="small muted">Why it matters: ${esc(g.why)}</p>` : ''}
+        <a class="link" href="#/goal/${g.id}/edit">Edit goal</a>
+      </div>
+      <div class="sec-h"><h2>History</h2></div>
+      <ol class="cards plain-rows" id="ghist">${st.logs.slice().reverse().map((l) => `<li class="tl-row log-row"><span class="tl-time">${esc(D(l.at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }))}</span><span class="log-main"><b>${g.measure === 'number' ? esc(withUnit(g, l.value)) : l.able ? 'Yes, could do it' : 'Not yet'}</b>${l.note ? `<span class="small muted">${esc(l.note)}</span>` : ''}</span><button type="button" class="icon-btn" data-del="${l.id}" aria-label="Delete this">${icon('trash')}</button></li>`).join('') || '<li class="empty">Nothing saved yet.</li>'}</ol>`,
+  });
+  let able = null;
+  $$('#able [data-v]').forEach((b) => { b.onclick = () => { able = b.dataset.v === 'yes'; $$('#able [data-v]').forEach((x) => x.setAttribute('aria-checked', String(x === b))); }; });
+  const f = $('#lf');
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    if (g.measure === 'yesno' && able == null) { $('#lf .err').textContent = 'Choose Not yet or Yes.'; return; }
+    const day = f.at.value || dayKey(new Date());
+    const at = day === dayKey(new Date()) ? new Date().toISOString() : new Date(`${day}T12:00`).toISOString();
+    const btn = $('#lsave'); busy(btn, true);
+    try {
+      await goals.log({ goal_id: g.id, at, value: g.measure === 'number' ? Number(f.value.value) : null, able: g.measure === 'yesno' ? able : null, note: f.note.value.trim() });
+      const reached = g.measure === 'number' ? g.target != null && (g.higher_better ? Number(f.value.value) >= g.target : Number(f.value.value) <= g.target) : able;
+      toast(reached ? 'You reached your goal!' : 'Saved'); route();
+    } catch (err) { busy(btn, false); $('#lf .err').textContent = errMsg(err); }
+  };
+  $$('#ghist [data-del]').forEach((b) => { b.onclick = async () => { if (!confirm('Delete this?')) return; await goals.unlog(b.dataset.del).catch((e) => toast(errMsg(e))); route(); }; });
+}
+
+async function renderGoalsDiscuss() {
+  shell({
+    back: '#/goals', tab: 'home',
+    body: `<h1 class="h1 no-print">For your next appointment</h1>
+      <article class="card clean-rep" id="rep"><p class="empty">Loading…</p></article>
+      <div class="row-btns two-btns no-print"><button class="btn" id="share">${icon('share')} Share as text</button><button class="btn primary" id="print">${icon('download')} Save as PDF</button></div>
+      <p class="small muted no-print">Goals ticked "Ask about this at my next appointment" are here. Change that on each goal.</p>`,
+  });
+  const [list, all, probs] = await Promise.all([goals.list(), goals.logs(), problems.list().catch(() => [])]);
+  const names = Object.fromEntries(probs.map((p) => [p.id, p.title]));
+  const xs = list.filter((g) => g.status === 'active' && g.discuss).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'target' ? -1 : 1));
+  const qOf = (g) => (g.doctor_status === 'not_discussed' ? (g.kind === 'dream' ? 'Is this realistic for me, and if so, roughly how long might it take?' : 'Is this a safe and realistic target, and how should I build up to it?')
+    : g.doctor_status === 'not_yet' ? 'What needs to happen first before I can work towards this?' : g.doctor_status === 'not_realistic' ? 'What would be a realistic version of this goal?' : 'Am I on track, and what should I do next?');
+  const now = new Date();
+  const text = [`Dr Pocket · Goals to discuss · ${fmtDate(now)}`];
+  const rows = xs.map((g) => {
+    const st = goalState(g, all);
+    const firstLine = st.first && g.measure === 'number' && st.start != null && st.nums.length > 1 ? `Started at ${withUnit(g, st.start)} on ${fmtDate(st.nums[0].at)}.` : '';
+    text.push('', `${g.title} (${GOAL_KINDS[g.kind]}${names[g.problem_id] ? `, ${names[g.problem_id]}` : ''})`, `Now: ${st.line.replace(/^Now /, '')}${st.last ? ` (${fmtDate(st.last.at)})` : ''}`, ...(firstLine ? [firstLine] : []), `Doctor/physio so far: ${DOC_STATUS[g.doctor_status]}${g.doctor_note ? ` – "${g.doctor_note}"` : ''}`, `Question: ${qOf(g)}`);
+    return `<section class="rsec"><h2>${esc(g.title)} <span class="muted small">${esc(GOAL_KINDS[g.kind])}${names[g.problem_id] ? ` · ${esc(names[g.problem_id])}` : ''}</span></h2>
+      ${bar(st.pct)}<p class="small"><b>Now:</b> ${esc(st.line.replace(/^Now /, ''))}${st.last ? ` (${esc(fmtDate(st.last.at))})` : ''}. ${esc(firstLine)}</p>
+      <p class="small"><b>Doctor or physio so far:</b> ${esc(DOC_STATUS[g.doctor_status])}${g.doctor_note ? `, “${esc(g.doctor_note)}”` : ''}</p>
+      <p class="small"><b>Question:</b> ${esc(qOf(g))}</p></section>`;
+  });
+  $('#rep').innerHTML = `<p class="eyebrow">Dr Pocket · Goals</p><h2 class="h1">Goals to discuss</h2><p class="muted small">${esc(fmtDate(now))}. Where I am now is what I recorded myself.</p>${rows.join('') || '<p class="empty">No goals are marked to ask about.</p>'}`;
+  $('#print').onclick = () => window.print();
+  $('#share').onclick = async () => { const t = text.join('\n'); try { if (navigator.share) await navigator.share({ title: 'Goals to discuss', text: t }); else { await navigator.clipboard.writeText(t); toast('Copied'); } } catch {} };
+}
+
 /* ---------- timeline across everything ---------- */
 async function renderTimeline() {
   shell({ tab: 'timeline', body: '<h1 class="h1">Timeline</h1><div id="pf"></div><div id="tl"><p class="empty">Loading…</p></div>' });
@@ -1842,6 +2074,8 @@ async function route() {
       case 'usage': return await renderUsage();
       case 'password': return renderPassword();
       case 'checkin': return await renderCheckin();
+      case 'goals': return parts[1] === 'discuss' ? await renderGoalsDiscuss() : await renderGoals();
+      case 'goal': return parts[1] === 'new' ? await renderGoalForm(null) : parts[2] === 'edit' ? await renderGoalForm(parts[1]) : await renderGoal(parts[1]);
       case 'clean': return parts[1] === 'report' ? await renderCleanReport() : await renderClean();
       case 'sub': return parts[1] === 'new' ? await renderSubForm(null) : parts[2] === 'edit' ? await renderSubForm(parts[1]) : parts[2] === 'log' ? await renderSubLog(parts[1]) : await renderSub(parts[1]);
       default: return await renderHome();
