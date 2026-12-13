@@ -390,3 +390,5 @@ Show screenshots of visual changes before going live, and keep explanations plai
 A sample shoulder MRI report with mixed findings, for testing **Explain my scan report**: a partial supraspinatus
 tear, a SLAP tear, biceps tenosynovitis, AC arthrosis and bursitis, plus normal subscapularis, cartilage and bone.
 - Goal page: a clear **Edit** button now sits at the top of each goal (the old "Edit goal" link was hidden in the doctor box). Edit flow tested: changes save.
+- Problem Overview: goals are now one compact list (dot = realistic target green / big goal amber, short "20/120 min" figure, thin bar), realistic targets first, then pain right under it.
+- Owner's goals (13 Dec): added "Play guitar for an hour without pain" (target, 60 min, start 7) and "Run 5 km" (big goal, no start). "Sleep on my right side" is now "…for an hour" (60 min, start 5, about 5–10 min; not essential). "Sleep through the night…" is now % of nights (target 100, start 75, about 70–80%).

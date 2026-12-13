@@ -707,7 +707,7 @@ async function renderProblem(id) {
         <a class="qa" href="#/goal/new?p=${id}">${icon('chart')}<span><b>Add a goal</b></span></a>
       </div>
       <div class="sec-h"><h2>Goals</h2>${mine.length ? `<a class="link" href="#/goals">All goals</a>` : ''}</div>
-      ${mine.length ? `<ul class="cards">${mine.map((g) => goalCard(g, gl, {})).join('')}</ul>` : `<a class="card link-card" href="#/goal/new?p=${id}">${icon('chart')}<span><b>What do you want to be able to do again?</b><small>For example walk 10 km or lift 10 kg. Add where you are now and see how far you still have to go.</small></span>${icon('chevron')}</a>`}
+      ${mine.length ? goalMini(mine, gl) : `<a class="card link-card" href="#/goal/new?p=${id}">${icon('chart')}<span><b>What do you want to be able to do again?</b><small>For example walk 10 km or lift 10 kg. Add where you are now and see how far you still have to go.</small></span>${icon('chevron')}</a>`}
       <div class="sec-h"><h2>Pain</h2><a class="link" href="#/p/${id}?t=timeline">Timeline</a></div>
       <div class="stats">
         <div class="stat">${icon('pulse')}<span><small>Latest</small>${pains.length ? `<b>${pains[0].pain}</b>/10` : '<b>—</b>'}</span></div>
@@ -1418,6 +1418,18 @@ function goalCard(g, all, names) {
     <div class="prob-h"><div><b>${esc(g.title)}</b>${[names[g.problem_id], g.due_on ? `by ${fmtDate(g.due_on)}` : ''].filter(Boolean).length ? `<span class="muted small">${esc([names[g.problem_id], g.due_on ? `by ${fmtDate(g.due_on)}` : ''].filter(Boolean).join(' · '))}</span>` : ''}</div>${g.status === 'achieved' ? `<span class="status improving">Reached</span>` : `<span class="status ${g.kind === 'dream' ? 'dream' : 'active'}">${GOAL_KINDS[g.kind]}</span>`}</div>
     ${bar(st.pct)}<span class="small">${esc(st.line)}</span>
     ${g.doctor_status !== 'not_discussed' ? `<span class="small muted">Doctor: ${esc(DOC_STATUS[g.doctor_status])}</span>` : ''}</a></li>`;
+}
+
+const shortUnit = (u = '') => (/^%/.test(u) ? '%' : { minutes: 'min', minute: 'min', hours: 'h', hour: 'h', seconds: 's' }[u.trim().toLowerCase()] ?? u);
+function goalMini(list, all) {
+  const order = (g) => (g.status === 'achieved' ? 2 : g.kind === 'target' ? 0 : 1);
+  const rows = list.slice().sort((a, b) => order(a) - order(b)).map((g) => {
+    const st = goalState(g, all);
+    const now = g.status === 'achieved' ? 'Reached' : g.measure === 'yesno' ? (st.last ? (st.able ? 'Yes' : 'Not yet') : '—')
+      : st.cur == null ? '—' : st.target == null ? `${fmtNum(st.cur)} ${shortUnit(g.unit)}`.trim() : `${fmtNum(st.cur)}/${fmtNum(st.target)}${/^%/.test(shortUnit(g.unit)) ? '' : ' '}${shortUnit(g.unit)}`.trim();
+    return `<li><a href="#/goal/${g.id}"><span class="gm-top"><i class="gm-dot ${g.kind === 'dream' ? 'dream' : ''}" title="${esc(GOAL_KINDS[g.kind])}"></i><b>${esc(g.title)}</b><span class="gm-now">${esc(now)}</span></span>${bar(st.pct)}</a></li>`;
+  }).join('');
+  return `<ul class="card g-mini">${rows}</ul><p class="gm-key small muted"><i class="gm-dot"></i> Realistic target <i class="gm-dot dream"></i> Big goal · tap a goal to update it</p>`;
 }
 
 async function renderGoals() {
