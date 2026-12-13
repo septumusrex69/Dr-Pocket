@@ -184,7 +184,9 @@ Show screenshots of visual changes before going live, and keep explanations plai
   (print) or share as text. Home card shows up to three goals with bars. Ideas list: Walk, Run, Lift, Carry, Swim,
   Computer work without pain, Drive, Lift my arm above my head, Sleep on my right side, Sleep through the night.
   13 Dec: two goals added for the owner from their own words: "Walk 10 km" (Big goal, starting point 3 km, "I can walk
-  2–3 km, not more") and "Lift 10 kg" (Big goal, starting point not recorded). Not offline for saving yet.
+  2–3 km, not more") and "Lift 10 kg" (Big goal, starting point not recorded); then three realistic targets: "Computer
+  work for 2 hours without pain" (start 20 min, from the journal's 10–40 min), "Sleep through the night without waking
+  from pain" and "Sleep on my right side" (yes / no, not checked yet). Not offline for saving yet.
 - **End-of-day check-in** (`#/checkin`): "your day so far" summary (on the device), day rating 1–5, overall pain,
   sleep hours and quality, energy, mood, a line of words. Saved as a `kind='day'` entry (General, no problem).
 - **Evening reminder:** 21:00 South African time. Vercel cron `0 19 * * *` → `api/evening.js` calls the database
