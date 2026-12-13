@@ -1425,11 +1425,11 @@ function goalMini(list, all) {
   const order = (g) => (g.status === 'achieved' ? 2 : g.kind === 'target' ? 0 : 1);
   const rows = list.slice().sort((a, b) => order(a) - order(b)).map((g) => {
     const st = goalState(g, all);
-    const now = g.status === 'achieved' ? 'Reached' : g.measure === 'yesno' ? (st.last ? (st.able ? 'Yes' : 'Not yet') : '—')
-      : st.cur == null ? '—' : st.target == null ? `${fmtNum(st.cur)} ${shortUnit(g.unit)}`.trim() : `${fmtNum(st.cur)}/${fmtNum(st.target)}${/^%/.test(shortUnit(g.unit)) ? '' : ' '}${shortUnit(g.unit)}`.trim();
-    return `<li><a href="#/goal/${g.id}"><span class="gm-top"><i class="gm-dot ${g.kind === 'dream' ? 'dream' : ''}" title="${esc(GOAL_KINDS[g.kind])}"></i><b>${esc(g.title)}</b><span class="gm-now">${esc(now)}</span></span>${bar(st.pct)}</a></li>`;
+    const now = g.status === 'achieved' ? 'Reached' : g.measure === 'yesno' ? (st.last ? (st.able ? 'Yes' : 'Not yet') : '')
+      : st.cur == null ? '' : st.target == null ? `${fmtNum(st.cur)} ${shortUnit(g.unit)}`.trim() : `${fmtNum(st.cur)}/${fmtNum(st.target)}${/^%/.test(shortUnit(g.unit)) ? '' : ' '}${shortUnit(g.unit)}`.trim();
+    return `<li><a class="card g-tile" href="#/goal/${g.id}"><span class="gm-kind ${g.kind === 'dream' ? 'dream' : ''}"><i class="gm-dot"></i>${g.kind === 'dream' ? 'Big goal' : 'Realistic target'}</span><b>${esc(g.title)}</b>${now ? `<span class="gm-now">${esc(now)}</span>` : '<span class="gm-now none">Not recorded yet</span>'}${bar(st.pct)}</a></li>`;
   }).join('');
-  return `<ul class="card g-mini">${rows}</ul><p class="gm-key small muted"><i class="gm-dot"></i> Realistic target <i class="gm-dot dream"></i> Big goal · tap a goal to update it</p>`;
+  return `<ul class="g-grid">${rows}</ul>`;
 }
 
 async function renderGoals() {
