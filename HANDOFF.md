@@ -97,9 +97,13 @@ Show screenshots of visual changes before going live, and keep explanations plai
 - **Navigation:** Home | Problems | Add Note (centre) | Timeline | Reports. The gear (top right) is Settings:
   Appearance, Evening reminder, account, install help, Tools (3D body, scan explanation, shoulder walkthrough),
   privacy, delete account.
-- **Home:** greeting and today's line, Add note / Log exercise, end-of-day check-in card, active problems with stats,
+- **Home** (reordered 13 Dec): greeting and today's line, Add note / New problem (Log exercise moved into each
+  problem), your problems (each card shows up to two of its goals with bars), check-in, Clean time, end-of-day check-in card, active problems with stats,
   recent entries, doctor summary link, tools.
 - **Problem:** header (title, clinician diagnosis or area, status), tabs:
+  - **Overview** (default since 13 Dec, at the owner's request: "everything about the problem is in the problem"):
+    Log exercise and Add a goal buttons, that problem's goals with progress bars, pain (latest, 7-day average and
+    the week before), the pain chart, and the latest three entries.
   - **Timeline:** stats (tracking days, entries, average pain), the **pain chart**, then the timeline.
   - **Insights:** descriptive counts only, worked out on the device (symptom frequency, pain distribution with
     "not recorded", activities recorded together, triggers/relief written down). Export PDF.

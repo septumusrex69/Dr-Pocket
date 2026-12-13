@@ -568,13 +568,12 @@ async function renderHome() {
       </section>
       <div class="quick">
         <a class="qa primary" href="#/add">${icon('plus')}<span><b>Add note</b><small>Type or dictate</small></span></a>
-        <a class="qa" href="#/exercise">${icon('dumbbell')}<span><b>Log exercise</b><small>A routine or one exercise</small></span></a>
+        <a class="qa" href="#/problem/new">${icon('folder')}<span><b>New problem</b><small>Track something new</small></span></a>
       </div>
-      <div id="eod"></div>
-      <div id="goalsh"></div>
-      <div id="clean"></div>
-      <div class="sec-h"><h2>Active problems</h2><a class="link" href="#/problems">See all</a></div>
+      <div class="sec-h"><h2>Your problems</h2><a class="link" href="#/problems">See all</a></div>
       <ul class="cards" id="probs"><li class="empty">Loading…</li></ul>
+      <div id="eod"></div>
+      <div id="clean"></div>
       <div class="sec-h"><h2>Recent entries</h2><a class="link" href="#/timeline">Timeline</a></div>
       <ol class="tl rows" id="recent"></ol>
       <a class="card link-card" href="#/reports">${icon('report')}<span><b>Doctor summary</b><small>A dated summary for your next appointment</small></span>${icon('chevron')}</a>
@@ -587,7 +586,7 @@ async function renderHome() {
   });
   try {
     const start = new Date(); start.setHours(0, 0, 0, 0);
-    const [list, all] = await Promise.all([problems.list(), entries.list({ limit: 300 })]);
+    const [list, all, gs, gl] = await Promise.all([problems.list(), entries.list({ limit: 300 }), goals.list().catch(() => []), goals.logs().catch(() => [])]);
     const today = all.filter((e) => D(e.at) >= start);
     const withPain = today.find((e) => e.pain != null);
     const done = today.find((e) => e.kind === 'day');
@@ -595,13 +594,6 @@ async function renderHome() {
     if (eod) eod.innerHTML = done
       ? `<a class="card link-card eod done" href="#/e/${done.id}">${icon('moon')}<span><b>Today’s check-in: ${esc(RATING[done.checkin?.rating] || 'done')}</b><small>${esc(summaryOf(done) || 'Tap to see or change it')}</small></span>${icon('chevron')}</a>`
       : `<a class="card link-card eod ${h >= 17 ? 'due' : ''}" href="#/checkin">${icon('moon')}<span><b>End-of-day check-in</b><small>${h >= 17 ? 'One minute: how was your day overall?' : 'Do it this evening; a reminder comes at 21:00 if it is switched on.'}</small></span>${icon('chevron')}</a>`;
-    Promise.all([goals.list(), goals.logs()]).then(([gs, gl]) => {
-      const host = $('#goalsh'); if (!host) return;
-      const act = gs.filter((g) => g.status === 'active');
-      host.innerHTML = act.length
-        ? `<a class="card link-card goals-home" href="#/goals">${icon('chart')}<span><b>Goals</b>${act.slice(0, 3).map((g) => { const st = goalState(g, gl); return `<small>${esc(g.title)}${st.pct != null ? ` · ${Math.round(st.pct * 100)}%` : ''}</small>${bar(st.pct)}`; }).join('')}</span>${icon('chevron')}</a>`
-        : `<a class="card link-card" href="#/goals">${icon('chart')}<span><b>Goals</b><small>What you want to be able to do again, and how far you are</small></span>${icon('chevron')}</a>`;
-    }).catch(() => {});
     substances.list().then(async (subs) => {
       const host = $('#clean'); if (!host) return;
       if (!subs.length) { host.innerHTML = `<a class="card link-card" href="#/clean">${icon('clock')}<span><b>Clean time</b><small>Count your days free of alcohol, a vape or anything else</small></span>${icon('chevron')}</a>`; return; }
@@ -613,23 +605,24 @@ async function renderHome() {
     if (tl) tl.textContent = today.length ? `Today: ${n(today.length, 'entry', 'entries')} recorded${withPain ? ` · latest pain ${withPain.pain}/10` : ''}.` : 'Nothing recorded yet today.';
     const active = list.filter((p) => p.status === 'active' || p.status === 'improving');
     const byProb = (id) => all.filter((e) => e.problem_id === id);
-    $('#probs').innerHTML = active.length ? active.map((p) => problemCard(p, byProb(p.id))).join('')
+    $('#probs').innerHTML = active.length ? active.map((p) => problemCard(p, byProb(p.id), gs, gl)).join('')
       : `<li class="card empty-card"><b>Start with your first problem</b><span class="muted">For example "Right shoulder" or "Lower back after the fall". Then add notes as things happen.</span><a class="btn primary" href="#/problem/new">${icon('plus')} New problem</a></li>`;
     const names = Object.fromEntries(list.map((p) => [p.id, p.title]));
     $('#recent').innerHTML = all.slice(0, 3).map((e) => entryRow(e, { showProblem: names[e.problem_id] || 'General', showDay: true })).join('') || '<li class="empty">Your entries will appear here.</li>';
   } catch (e) { $('#probs').innerHTML = `<li class="err">${esc(errMsg(e))}</li>`; }
 }
 
-function problemCard(p, list) {
+function problemCard(p, list, gs = [], gl = []) {
   const pains = list.filter((e) => e.pain != null);
   const last = list[0];
+  const mine = gs.filter((g) => g.problem_id === p.id && g.status === 'active');
   return `<li><a class="card prob" href="#/p/${p.id}">
     <div class="prob-h"><div><b>${esc(p.title)}</b><span class="muted small">${esc(p.diagnosis || where(p))}</span></div><span class="status ${p.status}">${STATUS[p.status]}</span></div>
     <div class="prob-stats">
       <span><b>${list.length}</b> ${list.length === 1 ? 'entry' : 'entries'}</span>
       <span><b>${pains.length ? `${pains[0].pain}/10` : '—'}</b> latest pain</span>
       <span><b>${last ? esc(last.at ? dayLabel(last.at).replace(/^\w+day, /, '') : '—') : '—'}</b> last entry</span>
-    </div></a></li>`;
+    </div>${mine.slice(0, 2).map((g) => { const st = goalState(g, gl); return `<div class="pc-goal"><span class="small">${esc(g.title)}${st.pct != null ? ` · ${Math.round(st.pct * 100)}%` : ''}</span>${bar(st.pct)}</div>`; }).join('')}</a></li>`;
 }
 
 /* ---------- problems ---------- */
@@ -641,9 +634,9 @@ async function renderProblems() {
       <div class="seg" role="tablist">${[['active', 'Active'], ['all', 'All'], ['archived', 'Archived']].map(([k, l]) => `<a role="tab" href="#/problems?f=${k}" aria-selected="${f === k}">${l}</a>`).join('')}</div>
       <ul class="cards" id="list"><li class="empty">Loading…</li></ul>`,
   });
-  const [list, all] = await Promise.all([problems.list(), entries.list({ limit: 1000 })]);
+  const [list, all, gs, gl] = await Promise.all([problems.list(), entries.list({ limit: 1000 }), goals.list().catch(() => []), goals.logs().catch(() => [])]);
   const shown = list.filter((p) => (f === 'all' ? true : f === 'archived' ? p.status === 'archived' || p.status === 'resolved' : p.status === 'active' || p.status === 'improving'));
-  $('#list').innerHTML = shown.map((p) => problemCard(p, all.filter((e) => e.problem_id === p.id))).join('') || '<li class="empty">Nothing here.</li>';
+  $('#list').innerHTML = shown.map((p) => problemCard(p, all.filter((e) => e.problem_id === p.id), gs, gl)).join('') || '<li class="empty">Nothing here.</li>';
 }
 
 async function renderProblemForm(id) {
@@ -677,11 +670,11 @@ async function renderProblemForm(id) {
 }
 
 /* ---------- one problem: Timeline, Insights, Exercise, Media, Details ---------- */
-const PTABS = [['timeline', 'Timeline', 'list'], ['insights', 'Insights', 'chart'], ['exercise', 'Exercise', 'dumbbell'], ['media', 'Media', 'image'], ['details', 'Details', 'info']];
+const PTABS = [['overview', 'Overview', 'home'], ['timeline', 'Timeline', 'list'], ['insights', 'Insights', 'chart'], ['exercise', 'Exercise', 'dumbbell'], ['media', 'Media', 'image'], ['details', 'Details', 'info']];
 
 async function renderProblem(id) {
   const general = id === 'none';
-  const t = params().get('t') || 'timeline';
+  const t = params().get('t') || (general ? 'timeline' : 'overview');
   let p;
   try { p = general ? { id: 'none', title: 'General', area: '', side: 'none', detail: '', diagnosis: 'Notes not tied to one problem', status: 'active' } : await problems.get(id); } catch { return go('#/problems'); }
   const list = await entries.list({ problemId: id, limit: 2000 });
@@ -702,7 +695,31 @@ async function renderProblem(id) {
     foot: `<div class="sticky-cta"><a class="btn primary big" href="#/add?p=${id}">${icon('plus')} Add Note / Symptom</a></div>`,
   });
   const host = $('#pt');
-  if (t === 'timeline') {
+  if (t === 'overview') {
+    const [gs, gl] = await Promise.all([goals.list().catch(() => []), goals.logs().catch(() => [])]);
+    const mine = gs.filter((g) => g.problem_id === id && g.status !== 'archived');
+    const wk = (from, to) => { const xs = pains.filter((e) => { const a = Date.now() - D(e.at); return a >= from * 864e5 && a < to * 864e5; }); return xs.length ? xs.reduce((a, e) => a + e.pain, 0) / xs.length : null; };
+    const thisWk = wk(0, 7); const lastWk = wk(7, 14);
+    const trend = thisWk == null || lastWk == null ? '' : Math.abs(thisWk - lastWk) < 0.5 ? 'About the same as the week before' : thisWk < lastWk ? `Lower than the week before (${lastWk.toFixed(1)})` : `Higher than the week before (${lastWk.toFixed(1)})`;
+    host.innerHTML = `
+      <div class="pact">
+        <a class="qa" href="#/exercise?p=${id}">${icon('dumbbell')}<span><b>Log exercise</b></span></a>
+        <a class="qa" href="#/goal/new?p=${id}">${icon('chart')}<span><b>Add a goal</b></span></a>
+      </div>
+      <div class="sec-h"><h2>Goals</h2>${mine.length ? `<a class="link" href="#/goals">All goals</a>` : ''}</div>
+      ${mine.length ? `<ul class="cards">${mine.map((g) => goalCard(g, gl, {})).join('')}</ul>` : `<a class="card link-card" href="#/goal/new?p=${id}">${icon('chart')}<span><b>What do you want to be able to do again?</b><small>For example walk 10 km or lift 10 kg. Add where you are now and see how far you still have to go.</small></span>${icon('chevron')}</a>`}
+      <div class="sec-h"><h2>Pain</h2><a class="link" href="#/p/${id}?t=timeline">Timeline</a></div>
+      <div class="stats">
+        <div class="stat">${icon('pulse')}<span><small>Latest</small>${pains.length ? `<b>${pains[0].pain}</b>/10` : '<b>—</b>'}</span></div>
+        <div class="stat">${icon('calendar')}<span><small>Last 7 days</small>${thisWk != null ? `<b>${thisWk.toFixed(1)}</b> avg` : '<b>—</b>'}</span></div>
+        <div class="stat">${icon('file')}<span><small>Entries</small><b>${list.length}</b></span></div>
+      </div>
+      ${trend ? `<p class="small muted">Last 7 days: ${esc(trend)}.</p>` : ''}
+      <div id="pc"></div>
+      <div class="sec-h"><h2>Latest</h2><a class="link" href="#/p/${id}?t=timeline">See all</a></div>
+      <ol class="tl rows">${list.slice(0, 3).map((e) => entryRow(e, { showDay: true })).join('') || '<li class="empty">Nothing recorded yet.</li>'}</ol>`;
+    mountPainChart($('#pc'), list);
+  } else if (t === 'timeline') {
     host.innerHTML = `
       <div class="stats">
         <div class="stat">${icon('calendar')}<span><small>Tracking</small><b>${tracking}</b> ${tracking === 1 ? 'day' : 'days'}</span></div>
@@ -1398,7 +1415,7 @@ function goalSpark(g, st) {
 function goalCard(g, all, names) {
   const st = goalState(g, all);
   return `<li><a class="card goal-card" href="#/goal/${g.id}">
-    <div class="prob-h"><div><b>${esc(g.title)}</b><span class="muted small">${esc([names[g.problem_id], g.due_on ? `by ${fmtDate(g.due_on)}` : ''].filter(Boolean).join(' · ') || GOAL_KINDS[g.kind])}</span></div>${g.status === 'achieved' ? `<span class="status improving">Reached</span>` : `<span class="status ${g.kind === 'dream' ? 'dream' : 'active'}">${GOAL_KINDS[g.kind]}</span>`}</div>
+    <div class="prob-h"><div><b>${esc(g.title)}</b>${[names[g.problem_id], g.due_on ? `by ${fmtDate(g.due_on)}` : ''].filter(Boolean).length ? `<span class="muted small">${esc([names[g.problem_id], g.due_on ? `by ${fmtDate(g.due_on)}` : ''].filter(Boolean).join(' · '))}</span>` : ''}</div>${g.status === 'achieved' ? `<span class="status improving">Reached</span>` : `<span class="status ${g.kind === 'dream' ? 'dream' : 'active'}">${GOAL_KINDS[g.kind]}</span>`}</div>
     ${bar(st.pct)}<span class="small">${esc(st.line)}</span>
     ${g.doctor_status !== 'not_discussed' ? `<span class="small muted">Doctor: ${esc(DOC_STATUS[g.doctor_status])}</span>` : ''}</a></li>`;
 }
@@ -1424,9 +1441,9 @@ async function renderGoalForm(id) {
   const g = id ? list.find((x) => x.id === id) : null;
   if (id && !g) return go('#/goals');
   let kind = g?.kind || 'target'; let measure = g?.measure || 'number'; let higher = g ? g.higher_better : true; let doc = g?.doctor_status || 'not_discussed';
-  const pid = g ? g.problem_id || 'none' : (probs.find((p) => p.status === 'active')?.id || 'none');
+  const pid = g ? g.problem_id || 'none' : (params().get('p') || probs.find((p) => p.status === 'active')?.id || 'none');
   shell({
-    back: g ? `#/goal/${g.id}` : '#/goals', tab: 'home',
+    back: g ? `#/goal/${g.id}` : params().get('p') ? `#/p/${params().get('p')}` : '#/goals', tab: 'problems',
     body: `<h1 class="h1">${g ? 'Edit goal' : 'New goal'}</h1>
       <form id="f" class="stack">
         <div class="card stack">
@@ -1497,7 +1514,7 @@ async function renderGoal(id) {
   const st = goalState(g, all);
   const pname = probs.find((p) => p.id === g.problem_id)?.title;
   shell({
-    back: '#/goals', tab: 'home',
+    back: g.problem_id ? `#/p/${g.problem_id}` : '#/goals', tab: 'problems',
     body: `<div class="card goal-hero">
         <span class="eyebrow">${esc([GOAL_KINDS[g.kind], pname].filter(Boolean).join(' · '))}</span>
         <h1 class="h1">${esc(g.title)}</h1>
