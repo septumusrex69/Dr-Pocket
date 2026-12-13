@@ -389,3 +389,4 @@ Show screenshots of visual changes before going live, and keep explanations plai
 
 A sample shoulder MRI report with mixed findings, for testing **Explain my scan report**: a partial supraspinatus
 tear, a SLAP tear, biceps tenosynovitis, AC arthrosis and bursitis, plus normal subscapularis, cartilage and bone.
+- Goal page: a clear **Edit** button now sits at the top of each goal (the old "Edit goal" link was hidden in the doctor box). Edit flow tested: changes save.

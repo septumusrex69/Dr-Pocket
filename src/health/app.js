@@ -1516,7 +1516,7 @@ async function renderGoal(id) {
   shell({
     back: g.problem_id ? `#/p/${g.problem_id}` : '#/goals', tab: 'problems',
     body: `<div class="card goal-hero">
-        <span class="eyebrow">${esc([GOAL_KINDS[g.kind], pname].filter(Boolean).join(' · '))}</span>
+        <div class="g-top"><span class="eyebrow">${esc([GOAL_KINDS[g.kind], pname].filter(Boolean).join(' · '))}</span><a class="chip-btn" href="#/goal/${g.id}/edit">${icon('edit')} Edit</a></div>
         <h1 class="h1">${esc(g.title)}</h1>
         ${g.measure === 'number' ? `<div class="g-big"><b>${esc(withUnit(g, st.cur))}</b><span class="muted">${st.target != null ? `of ${esc(withUnit(g, st.target))}` : 'now'}</span></div>${bar(st.pct)}
           <span class="small">${st.pct != null ? `${Math.round(st.pct * 100)}% of the way` : ''}${st.gap != null ? (st.gap > 0 ? ` · ${esc(withUnit(g, st.gap))} to go` : ' · reached') : ''}${st.start != null && st.nums.length > 1 ? ` · started at ${esc(withUnit(g, st.start))}` : ''}${st.best != null && st.best !== st.cur ? ` · best ${esc(withUnit(g, st.best))}` : ''}</span>`
@@ -1538,7 +1538,7 @@ async function renderGoal(id) {
         <span><b>${esc(DOC_STATUS[g.doctor_status])}</b>${g.discuss ? ' · <span class="muted">to ask at the next appointment</span>' : ''}</span>
         ${g.doctor_note ? `<p class="small">“${esc(g.doctor_note)}”</p>` : ''}
         ${g.why ? `<p class="small muted">Why it matters: ${esc(g.why)}</p>` : ''}
-        <a class="link" href="#/goal/${g.id}/edit">Edit goal</a>
+        <a class="link" href="#/goal/${g.id}/edit">Edit goal or what the doctor said</a>
       </div>
       <div class="sec-h"><h2>History</h2></div>
       <ol class="cards plain-rows" id="ghist">${st.logs.slice().reverse().map((l) => `<li class="tl-row log-row"><span class="tl-time">${esc(D(l.at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }))}</span><span class="log-main"><b>${g.measure === 'number' ? esc(withUnit(g, l.value)) : l.able ? 'Yes, could do it' : 'Not yet'}</b>${l.note ? `<span class="small muted">${esc(l.note)}</span>` : ''}</span><button type="button" class="icon-btn" data-del="${l.id}" aria-label="Delete this">${icon('trash')}</button></li>`).join('') || '<li class="empty">Nothing saved yet.</li>'}</ol>`,

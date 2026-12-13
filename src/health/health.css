@@ -545,6 +545,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--focus);outline-o
 .goals-home>span{flex:1;min-width:0}
 .goal-hero{display:flex;flex-direction:column;gap:8px}
 .goal-hero .h1{margin:0}
+.g-top{display:flex;align-items:center;gap:10px}.g-top .eyebrow{flex:1}.g-top a{text-decoration:none;flex:none}
 .g-big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .g-big b{font-size:2em;color:var(--accent);line-height:1.1}
 .g-spark{width:100%;height:auto;display:block}
